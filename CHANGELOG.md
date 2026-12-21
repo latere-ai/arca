@@ -22,6 +22,11 @@ refused before it is pushed.
   listed while its content was already removed. The content now stays, and
   what no file names is collected by the reaper a day later.
 
+- **A public link serves the content its file holds now, and only that.** When
+  a public file is overwritten or an earlier version is restored, the new
+  content becomes readable without a token and the content it replaced stops
+  being so. Revoking the last public link leaves nothing of the file public.
+
 ## v0.14.1 - 2026-12-11
 
 ### Changed

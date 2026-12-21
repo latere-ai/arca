@@ -155,8 +155,10 @@ func (e *Expiry) unpublish(ctx context.Context, q store.Querier) (int, error) {
 // The row is then held and the other grants read again, as every write of a
 // public grant does. A public link made after Lapsed read the row found it
 // marked and stamped nothing, so the row stays marked and the ACL this took
-// off is put back for that link. Otherwise the mark is cleared. It answers
-// whether this call cleared the mark.
+// off is put back for that link. Otherwise the mark is cleared. Either is
+// done to the object the held row names: a write since Lapsed read the row
+// left the path another object, with the ACL on it. It answers whether this
+// call cleared the mark.
 func (e *Expiry) clear(ctx context.Context, f store.File) (bool, error) {
 	if err := e.stamp(ctx, f, false); err != nil {
 		return false, err
@@ -164,9 +166,10 @@ func (e *Expiry) clear(ctx context.Context, f store.File) (bool, error) {
 	// No id: any live public grant on the object holds it public.
 	g := store.Grant{Owner: f.Owner, PathPrefix: f.Path, GranteeKind: store.GranteePublic}
 	relinked, cleared := false, false
+	var held store.File
 	err := e.db.Tx(ctx, func(q store.Querier) error {
-		held, err := e.hold(ctx, q, g)
-		if err != nil || !held.IsPublic {
+		var err error
+		if held, err = e.hold(ctx, q, g); err != nil || !held.IsPublic {
 			return err
 		}
 		if relinked, err = e.markedElsewhere(ctx, q, g); err != nil || relinked {
@@ -179,9 +182,14 @@ func (e *Expiry) clear(ctx context.Context, f store.File) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("unmark the row: %w", err)
 	}
-	if relinked {
-		if err := e.stamp(ctx, f, true); err != nil {
+	switch {
+	case relinked:
+		if err := e.stamp(ctx, held, true); err != nil {
 			return false, fmt.Errorf("put back the ACL a new public link holds: %w", err)
+		}
+	case cleared && held.ObjectID != f.ObjectID:
+		if err := e.stamp(ctx, held, false); err != nil {
+			return false, fmt.Errorf("clear the object a write put at the path: %w", err)
 		}
 	}
 	return cleared, nil

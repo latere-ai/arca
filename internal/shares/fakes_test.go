@@ -428,10 +428,14 @@ func (t *table) put(g store.Grant) store.Grant {
 	return written
 }
 
-// file writes one live path directly, for a link's listing to read.
+// file writes one live path directly, for a link's listing to read, in place
+// of the row the path had.
 func (t *table) file(f store.File) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	t.files = slices.DeleteFunc(t.files, func(held store.File) bool {
+		return held.Owner == f.Owner && held.Path == f.Path
+	})
 	t.files = append(t.files, f)
 }
 
@@ -544,12 +548,21 @@ type bucket struct {
 	fail   error
 	// calls counts every SetPublic asked, answered or refused.
 	calls int
+	// before runs once, ahead of the next SetPublic, which is a write or a
+	// revoke landing between a transaction and its stamp.
+	before func()
 }
 
 func newBucket() *bucket { return &bucket{public: map[string]bool{}} }
 
 func (b *bucket) SetPublic(_ context.Context, key string, public bool) error {
 	b.mu.Lock()
+	if before := b.before; before != nil {
+		b.before = nil
+		b.mu.Unlock()
+		before()
+		b.mu.Lock()
+	}
 	defer b.mu.Unlock()
 	b.calls++
 	if b.fail != nil {

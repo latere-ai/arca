@@ -190,10 +190,7 @@ func (s *Service) restoreVersion(w http.ResponseWriter, r *http.Request, n int) 
 		return
 	}
 
-	var (
-		restored store.File
-		dropped  store.File
-	)
+	var restored, replaced store.File
 	err = s.db.Tx(ctx, func(q store.Querier) error {
 		current, err := s.files.GetForUpdate(ctx, q, t.Owner, t.Path)
 		if err != nil {
@@ -213,7 +210,6 @@ func (s *Service) restoreVersion(w http.ResponseWriter, r *http.Request, n int) 
 			if _, err := s.ledger.Release(ctx, q, t.Owner, current.SizeBytes); err != nil {
 				return fault(ctx, "record what the space holds", err)
 			}
-			dropped = current
 		} else if _, err := s.versions.Capture(ctx, q, t.Owner, t.Path, ""); err != nil {
 			return fault(ctx, "capture the version", err)
 		}
@@ -231,15 +227,14 @@ func (s *Service) restoreVersion(w http.ResponseWriter, r *http.Request, n int) 
 		if err != nil {
 			return fault(ctx, "read the path back", err)
 		}
+		replaced = current
 		return nil
 	})
 	if err != nil {
 		api.WriteError(w, r, Committed(ctx, err))
 		return
 	}
-	if dropped.ID != "" && dropped.ObjectID != restored.ObjectID {
-		s.DropUnreferenced(ctx, dropped.ObjectID)
-	}
+	s.Settle(ctx, Result{File: restored, Replaced: replaced, Versioned: !limits.NoVersions})
 	s.ledger.Append(ctx, s.db.Querier(), Event{
 		Owner: t.Owner, Path: t.Path, Action: EventRestore, Actor: Caller(ctx),
 		Detail: map[string]any{"version_no": n},

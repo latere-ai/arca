@@ -15,7 +15,7 @@ import (
 	"latere.ai/x/arca/internal/api"
 	"latere.ai/x/arca/internal/blob"
 	"latere.ai/x/arca/internal/config"
-
+	"latere.ai/x/arca/internal/store"
 	"latere.ai/x/arca/object"
 )
 
@@ -140,18 +140,61 @@ func (s *Service) acceptsLength(length int64) error {
 	}
 }
 
-// Settle drops the bytes a write superseded and kept no version of, which is
-// a write whose answer carried limits.versions: false (spec 028). A
+// Settle does what a write owes the bucket once its transaction committed:
+// the public ACL of a public path moves to the object the path now names,
+// and the bytes the write superseded go when it kept no version of them,
+// which is a write whose answer carried limits.versions: false (spec 028). A
 // versioned overwrite keeps them, because a version row now names them.
 //
 // It runs after the commit, so a failure leaves bytes no row points at,
 // which the reaper's first pass collects. The reference check is the one of
 // spec 004, which reads every table that holds an object id.
 func (s *Service) Settle(ctx context.Context, out Result) {
-	if out.Versioned || out.Replaced.ID == "" || out.Replaced.ObjectID == out.File.ObjectID {
+	if out.Replaced.ID == "" || out.Replaced.ObjectID == out.File.ObjectID {
 		return
 	}
-	s.DropUnreferenced(ctx, out.Replaced.ObjectID)
+	s.republish(ctx, out.File, out.Replaced.ObjectID)
+	if !out.Versioned {
+		s.DropUnreferenced(ctx, out.Replaced.ObjectID)
+	}
+}
+
+// republish moves the public ACL of a public path from the object it named
+// to the one it names now. The mark is the path's and stays with the row
+// across a write, while the ACL is the object's, so without this a version
+// would stay readable without a token and the new content would not be.
+//
+// The row is read again once the ACL is on, because the last public link may
+// have been revoked, or another write have landed, since the commit: the ACL
+// then comes off again. A row that cannot be read takes it off too, which
+// grants less than the link and never more. The write stands whatever the
+// bucket answers, so a refusal is logged.
+func (s *Service) republish(ctx context.Context, now store.File, was object.ID) {
+	if !now.IsPublic {
+		return
+	}
+	ctx = context.WithoutCancel(ctx)
+	s.stamp(ctx, was, false)
+	s.stamp(ctx, now.ObjectID, true)
+	held, err := s.files.Get(ctx, s.db.Querier(), now.Owner, now.Path)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		slog.ErrorContext(ctx, "files: read a public path back", "error", err)
+	}
+	if err != nil || !held.IsPublic || held.ObjectID != now.ObjectID {
+		s.stamp(ctx, now.ObjectID, false)
+	}
+}
+
+// stamp puts the public-read ACL on one object or takes it off. A store that
+// holds no object ACLs has none to change, and an object that is not there
+// carries none to take off.
+func (s *Service) stamp(ctx context.Context, id object.ID, public bool) {
+	err := s.bucket.SetPublic(ctx, id.Key(s.cfg.BucketPrefix), public)
+	if err == nil || errors.Is(err, blob.ErrNotSupported) || (!public && errors.Is(err, blob.ErrNotFound)) {
+		return
+	}
+	slog.ErrorContext(ctx, "files: set the public ACL of an object",
+		"object_id", id, "public", public, "error", err)
 }
 
 // DropUnreferenced removes an object's bytes unless a row still names them,

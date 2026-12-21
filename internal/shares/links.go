@@ -160,7 +160,28 @@ func (s *Service) mint(ctx context.Context, g store.Grant) (store.Grant, error) 
 		s.unmint(ctx, written)
 		return store.Grant{}, err
 	}
+	s.recheck(ctx, object)
 	return written, nil
+}
+
+// recheck takes the ACL a create put on back off when the row it marked no
+// longer names that object as public: a write replaced the object, or a
+// revoke cleared the mark, between the commit and the stamp. Both leave the
+// ACL of the object they found off, and the stamp may have landed after
+// them. A row that cannot be read takes it off too, which grants less than
+// the link and never more. A bucket that refuses is logged by stamp.
+func (s *Service) recheck(ctx context.Context, object store.File) {
+	if object.ObjectID == "" {
+		return
+	}
+	held, err := s.store.Hold(ctx, s.db.Querier(), object.Owner, object.Path)
+	if err == nil && held.IsPublic && held.ObjectID == object.ObjectID {
+		return
+	}
+	if err != nil && !missing(err) {
+		slog.ErrorContext(ctx, "shares: read a public object back", "object_id", object.ObjectID, "error", err)
+	}
+	_ = s.stamp(ctx, object, false)
 }
 
 // unmint takes back a public grant whose stamp the bucket refused, in one

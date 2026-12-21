@@ -319,6 +319,25 @@ func TestALinkMadeWhileTheObjectClearsKeepsItPublic(t *testing.T) {
 	}
 }
 
+// TestAnObjectReplacedWhileItClearsIsClearedToo: a write moved the ACL to a
+// new object after the pass read the row, so the pass takes it off the object
+// the path names now.
+func TestAnObjectReplacedWhileItClearsIsClearedToo(t *testing.T) {
+	h := newHarness(t)
+	was := anObject(h, "files/reports/q3.pdf")
+	expire(h, mint(t, h, was.Path, store.GranteePublic).ID, time.Hour)
+	var now store.File
+	h.bucket.before = func() { now = replace(t, h, was) }
+	if n, err := sweep(t, expiryOf(t, h)); err != nil || n != 1 {
+		t.Fatalf("the sweep = %d, %v, want the object cleared", n, err)
+	}
+	for _, f := range []store.File{was, now} {
+		if public, _ := h.bucket.stamped(f.ObjectID.Key("arca/")); public {
+			t.Errorf("the object %s carries the ACL of an expired link", f.ObjectID)
+		}
+	}
+}
+
 // TestAnACLTheBucketWillNotPutBackIsReported: the link made during the clear
 // keeps its mark, and grants less than was asked until the last public link
 // on the object goes, which is the run's failure to read and never an object

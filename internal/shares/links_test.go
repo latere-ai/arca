@@ -950,3 +950,35 @@ func TestEveryAnswerOfTheLinkRoutesIsDownloadOnly(t *testing.T) {
 		}
 	}
 }
+
+// replace writes other content at a public path the way internal/files does:
+// the row keeps its mark and names another object, and the ACL moves to it.
+func replace(t *testing.T, h *harness, was store.File) store.File {
+	t.Helper()
+	now := was
+	now.ObjectID, now.IsPublic = object.NewID(), true
+	h.table.file(now)
+	for id, public := range map[object.ID]bool{was.ObjectID: false, now.ObjectID: true} {
+		if err := h.bucket.SetPublic(t.Context(), id.Key("arca/"), public); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return now
+}
+
+// TestALinkMadeWhileTheObjectIsReplacedStampsNothingElse: the path was
+// written between the create's commit and its stamp, so the ACL ends on the
+// object the path names and on no other.
+func TestALinkMadeWhileTheObjectIsReplacedStampsNothingElse(t *testing.T) {
+	h := newHarness(t)
+	was := anObject(h, "files/reports/q3.pdf")
+	var now store.File
+	h.bucket.before = func() { now = replace(t, h, was) }
+	mint(t, h, was.Path, store.GranteePublic)
+	if public, _ := h.bucket.stamped(was.ObjectID.Key("arca/")); public {
+		t.Error("the replaced object carries the ACL")
+	}
+	if public, _ := h.bucket.stamped(now.ObjectID.Key("arca/")); !public {
+		t.Error("the object the path names carries no ACL")
+	}
+}

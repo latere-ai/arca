@@ -219,6 +219,20 @@ What the implementation decided, where this spec was silent:
   `TestALinkMadeWhileTheObjectClearsKeepsItPublic`,
   `TestStoreAnObjectWhoseLastPublicGrantExpiredIsLapsedUntilItClears` and
   `TestE2EAnExpiredPublicLinkIsClearedByTheReaper` hold it.
+- **Amended 2026-12-22:** the ACL follows the object a public path names.
+  A write and a version restore keep the row's mark and give the path
+  another object, so once they commit they take the ACL off the object they
+  replaced and put it on the new one, then read the row again: a row whose
+  mark a revoke cleared meanwhile, or that another write gave a third
+  object, has the ACL taken off again. The create of a public link reads the
+  row again after its stamp for the same reason, and pass 7 clears the
+  object the held row names as well as the one it read. A bucket that
+  refuses one of these calls after a write is logged with the object's id,
+  because the write stands. The mark of a trashed object stays as it is.
+  `TestAPublicPathServesOnlyTheContentItNames`,
+  `TestAWriteAgainstARevokeLeavesNothingPublic`,
+  `TestALinkMadeWhileTheObjectIsReplacedStampsNothingElse` and
+  `TestAnObjectReplacedWhileItClearsIsClearedToo` hold it.
 - **Amended 2026-11-05:** a store that holds no object ACLs answers
   `ErrNotSupported`, which [[003-object-store]] has a caller carry on from,
   and the create carries on: the grant is written and the row marked, and
