@@ -108,21 +108,30 @@ func (s *Service) complete(w http.ResponseWriter, r *http.Request) {
 		Limit: limits.Quota, NoVersion: limits.NoVersions,
 		Charged: held.DeclaredSize,
 		Also: func(ctx context.Context, q store.Querier) error {
-			if _, err := s.sessions.Delete(ctx, q, held.ID); err != nil {
+			// The session's row is what one completion takes: a session
+			// another request completed, aborted or let expire since it was
+			// read has none, and this write rolls back.
+			removed, err := s.sessions.Delete(ctx, q, held.ID)
+			switch {
+			case err != nil:
 				return fault(ctx, "close the upload", err)
+			case !removed:
+				return api.Refuse(api.CodeNotFound, "there is no upload with that id")
+			default:
+				return nil
 			}
-			return nil
 		},
 	})
 	if err != nil {
-		// A completion the caller's own request refused will not come back:
-		// the assembled object is on the session's own key and no live row
-		// names it, so it goes now and the session goes with it. A store
-		// that failed will come back, so both stay and the retry resumes
-		// from the row write rather than from a part.
+		// A completion the caller's own request refused will not come back,
+		// so the session goes, and the assembled object with it unless a row
+		// names it: another completion of the same session may have written
+		// one. The session goes first, because its row names the object too.
+		// A store that failed will come back, so both stay and the retry
+		// resumes from the row write rather than from a part.
 		if caused(err) {
-			s.drop(ctx, key)
 			s.give(ctx, held)
+			s.content.DropUnreferenced(ctx, held.ObjectID)
 		}
 		api.WriteError(w, r, err)
 		return
@@ -212,14 +221,5 @@ func what(checksum string) string {
 func (s *Service) give(ctx context.Context, held store.Session) {
 	if err := s.close(ctx, held); err != nil {
 		slog.WarnContext(ctx, "uploads: a refused completion left its session for the reaper", "error", err)
-	}
-}
-
-// drop removes an assembled object no row names, on a context that outlives
-// the request.
-func (s *Service) drop(ctx context.Context, key string) {
-	dropping := context.WithoutCancel(ctx)
-	if err := s.content.Bucket().Delete(dropping, key); err != nil {
-		slog.WarnContext(dropping, "uploads: remove an assembled object no row names", "error", err)
 	}
 }

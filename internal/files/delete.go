@@ -189,7 +189,7 @@ func (s *Service) purge(ctx context.Context, t Target, pre api.Precondition) err
 		return Committed(ctx, err)
 	}
 	for _, id := range gone {
-		s.dropUnreferenced(ctx, id)
+		s.DropUnreferenced(ctx, id)
 	}
 	return nil
 }
@@ -248,7 +248,7 @@ func (s *Service) removeVersion(w http.ResponseWriter, r *http.Request) {
 		api.WriteError(w, r, Committed(ctx, err))
 		return
 	}
-	s.dropUnreferenced(ctx, pruned.ObjectID)
+	s.DropUnreferenced(ctx, pruned.ObjectID)
 	s.ledger.Append(ctx, s.db.Querier(), Event{
 		Owner: t.Owner, Path: t.Path, Action: EventDelete, Actor: Caller(ctx),
 		Detail: map[string]any{"version_no": n},

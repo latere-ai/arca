@@ -225,6 +225,15 @@ object is there it proceeds from the row write instead of failing. A
 completion that finds neither upload nor object is `400`, and the parts
 really were wrong.
 
+**Amended 2026-12-22:** the session's row decides which completion writes.
+The transaction that writes the object's row deletes the session's row, and
+one that finds it already gone rolls back and answers `404`, as a session
+that was never there does. A refused completion removes the session first
+and then the assembled object, and the object only when no row names it
+([[004-metadata-store]]'s reference check), so a completion sent twice
+never removes what the first one wrote. `TestOneCompletionTakesASession`
+and `TestACompletionWhoseSessionWasClosedLeavesNothing` hold it.
+
 **Abort.** `DELETE /v1/uploads/{id}` asks `upload.write`, aborts the
 multipart, and deletes the row, in that order. If the abort fails the
 row stays, deliberately: an incomplete multipart's parts are invisible

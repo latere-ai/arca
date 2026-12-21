@@ -493,7 +493,8 @@ The flow:
    `part_size` bytes except the last. Keep the `ETag` the bucket answers for
    each part.
 3. Complete the session with every part's number and ETag. `If-Match` and
-   `If-None-Match: *` apply here as they do to a `PUT`.
+   `If-None-Match: *` apply here as they do to a `PUT`. A session completes
+   once: a second completion of it is a `404`.
 
 A session and its part URLs live for 24 hours. An object needs at most 1000
 parts, and no object may exceed `ARCA_MAX_UPLOAD_BYTES` (5 GiB by default).

@@ -237,7 +237,7 @@ func (s *Service) purgeTrash(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, id := range gone {
-		s.dropUnreferenced(ctx, id)
+		s.DropUnreferenced(ctx, id)
 	}
 	write(w, http.StatusOK, purged{Purged: count})
 }

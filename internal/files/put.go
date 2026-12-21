@@ -147,13 +147,15 @@ func (s *Service) Settle(ctx context.Context, out Result) {
 	if out.Versioned || out.Replaced.ID == "" || out.Replaced.ObjectID == out.File.ObjectID {
 		return
 	}
-	s.dropUnreferenced(ctx, out.Replaced.ObjectID)
+	s.DropUnreferenced(ctx, out.Replaced.ObjectID)
 }
 
-// dropUnreferenced removes an object's bytes unless a row still names them.
-// A failure is left to the reaper: the rows are already gone, so the bytes
-// are orphaned and its first pass is what they are for.
-func (s *Service) dropUnreferenced(ctx context.Context, id object.ID) {
+// DropUnreferenced removes an object's bytes unless a row still names them,
+// on a context that outlives the request. A failure is left to the reaper:
+// the rows are already gone, so the bytes are orphaned and its first pass is
+// what they are for.
+func (s *Service) DropUnreferenced(ctx context.Context, id object.ID) {
+	ctx = context.WithoutCancel(ctx)
 	referenced, err := s.references.Referenced(ctx, s.db.Querier(), id)
 	if err != nil {
 		slog.WarnContext(ctx, "files: read the references of an object; leaving the bytes for the reaper",

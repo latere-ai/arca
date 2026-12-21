@@ -238,7 +238,7 @@ func (s *Service) restoreVersion(w http.ResponseWriter, r *http.Request, n int) 
 		return
 	}
 	if dropped.ID != "" && dropped.ObjectID != restored.ObjectID {
-		s.dropUnreferenced(ctx, dropped.ObjectID)
+		s.DropUnreferenced(ctx, dropped.ObjectID)
 	}
 	s.ledger.Append(ctx, s.db.Querier(), Event{
 		Owner: t.Owner, Path: t.Path, Action: EventRestore, Actor: Caller(ctx),

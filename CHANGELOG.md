@@ -12,6 +12,11 @@ refused before it is pushed.
   Two aborts at the same moment, or an abort while the session expired, had
   each taken the declared size off what the space is charged.
 
+- **An upload completes once.** A completion sent again while the first was
+  still running could remove the content the first had stored, or charge the
+  space a second time. The second now answers 404, or 412 when its
+  precondition no longer holds, and changes nothing.
+
 ## v0.14.1 - 2026-12-11
 
 ### Changed

@@ -6,8 +6,10 @@ package uploads
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
+	"latere.ai/x/arca/internal/api"
 	"latere.ai/x/arca/internal/blob"
 )
 
@@ -76,5 +78,70 @@ func TestASessionGivesItsBytesBackOnce(t *testing.T) {
 				t.Errorf("the space is charged %d bytes, want 5000", held)
 			}
 		})
+	}
+}
+
+// TestOneCompletionTakesASession: a completion sent twice writes one row,
+// charges the space once, and leaves the object that row names in the
+// bucket, whatever the second one asked of the path.
+func TestOneCompletionTakesASession(t *testing.T) {
+	for name, tc := range map[string]struct {
+		headers []string
+		want    string
+	}{
+		"create only":     {[]string{api.HeaderIfNoneMatch, "*"}, api.CodePreconditionFailed},
+		"no precondition": {nil, api.CodeNotFound},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, b := newRacing(t)
+			session := h.open(t, "files/a.bin", 1024)
+			part := h.upload(t, session, 1, "the bytes")
+			var first *httptest.ResponseRecorder
+			b.run = func() { first = h.finish(t, session, []string{part}, tc.headers...) }
+			second := h.finish(t, session, []string{part}, tc.headers...)
+			if first.Code != http.StatusCreated {
+				t.Fatalf("the first completion answered %d: %s", first.Code, first.Body)
+			}
+			if got := code(t, second); got != tc.want {
+				t.Errorf("the second completion is %q, want %q", got, tc.want)
+			}
+			row, err := h.store.Get(t.Context(), nil, h.owner, "files/a.bin")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, held := h.objects.Bytes(row.ObjectID.Key("arca/")); !held {
+				t.Error("the bucket does not hold the object the row names")
+			}
+			if len(h.store.versions) != 0 {
+				t.Errorf("one content left %d versions", len(h.store.versions))
+			}
+			if held := h.store.usage[h.owner]; held != row.SizeBytes {
+				t.Errorf("the space holds %d bytes and is charged %d", row.SizeBytes, held)
+			}
+		})
+	}
+}
+
+// TestACompletionWhoseSessionWasClosedLeavesNothing: a session aborted while
+// its parts were assembled is gone for the completion too, and the object
+// nothing names leaves with it.
+func TestACompletionWhoseSessionWasClosedLeavesNothing(t *testing.T) {
+	h, b := newRacing(t)
+	session := h.open(t, "files/a.bin", 1024)
+	part := h.upload(t, session, 1, "the bytes")
+	key := h.sessions(t, session.ID).ObjectID.Key("arca/")
+	b.run = func() {
+		if _, err := h.store.DeleteSession(t.Context(), nil, session.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := code(t, h.finish(t, session, []string{part})); got != api.CodeNotFound {
+		t.Errorf("the completion of a closed session is %q", got)
+	}
+	if _, err := h.store.Get(t.Context(), nil, h.owner, "files/a.bin"); err == nil {
+		t.Error("the completion of a closed session wrote a row")
+	}
+	if _, held := h.objects.Bytes(key); held {
+		t.Error("the assembled object of a closed session is still in the bucket")
 	}
 }
