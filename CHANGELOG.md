@@ -31,6 +31,11 @@ refused before it is pushed.
   readable.** One of the two now wins: the restore keeps the content and the
   delete answers 404, or the version is gone and the restore answers 404.
 
+- **Two first writes of one path keep both contents.** When two clients
+  created the same file at the same moment, both read 201 and the first one's
+  content was not listed as a version. The second now reads 200, and the
+  first content is version 1.
+
 ## v0.14.1 - 2026-12-11
 
 ### Changed

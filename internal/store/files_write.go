@@ -24,7 +24,8 @@ import (
 // one path from computing one version number.
 //
 // A path with no row locks nothing and answers pgx.ErrNoRows, which is not
-// an error to a caller creating the path.
+// an error to a caller creating the path: it creates with Insert, which
+// answers whether another writer was first.
 func (files) GetForUpdate(ctx context.Context, q Querier, owner, path string) (File, error) {
 	f, err := scanFile(q.QueryRow(ctx,
 		`SELECT `+fileColumns+` FROM files WHERE owner = $1 AND path = $2 FOR UPDATE`, owner, path))

@@ -74,11 +74,11 @@ type Result struct {
 // transaction, and is taken by both so the two writes cannot drift apart in
 // their conditional behavior, their version capture or their charge.
 //
-// In order: hold the row, read the precondition against what the lock
-// answered, capture the version an overwrite supersedes, apply the write
-// with the precondition repeated in SQL, and charge the ledger. Holding the
-// row first is what stops two writers of one path from reading one version
-// number; repeating the precondition in SQL is what stops two writers that
+// In order: hold the row or write the path's first one, read the
+// precondition against what the lock answered, capture the version an
+// overwrite supersedes, apply the write with the precondition repeated in
+// SQL, and charge the ledger. Holding the row first is what stops two
+// writers of one path from reading one version number; repeating the precondition in SQL is what stops two writers that
 // both passed a pre-read from both committing.
 //
 // A refused precondition and a charge past the answer's limit both roll the
@@ -101,15 +101,16 @@ func (s *Service) Commit(ctx context.Context, w Write) (Result, error) {
 // is how a folder copy writes every destination row in one commit through
 // the same statements a put writes one with.
 func (s *Service) commit(ctx context.Context, q store.Querier, w Write) (Result, error) {
-	var out Result
-	current, err := s.files.GetForUpdate(ctx, q, w.Owner, w.Path)
-	switch {
-	case err == nil:
-		out.Replaced = current
-	case errors.Is(err, pgx.ErrNoRows):
-	default:
-		return Result{}, fault(ctx, "read the path", err)
+	row := store.File{
+		Owner: w.Owner, Path: w.Path, ObjectID: w.Object, CreatedBy: w.Actor,
+		ContentType: w.ContentType, SizeBytes: w.Size,
+		Checksum: w.Checksum, ChecksumKind: w.ChecksumKind,
 	}
+	current, err := s.take(ctx, q, row, w.Pre)
+	if err != nil {
+		return Result{}, err
+	}
+	out := Result{Replaced: current}
 	held := current.ID != ""
 	live := held && current.DeletedAt == nil
 	out.Created = !live
@@ -135,13 +136,10 @@ func (s *Service) commit(ctx context.Context, q store.Querier, w Write) (Result,
 		}
 	}
 
-	row := store.File{
-		Owner: w.Owner, Path: w.Path, ObjectID: w.Object, CreatedBy: w.Actor,
-		ContentType: w.ContentType, SizeBytes: w.Size,
-		Checksum: w.Checksum, ChecksumKind: w.ChecksumKind,
-	}
-	if err := s.apply(ctx, q, row, w.Pre, stored); err != nil {
-		return Result{}, err
+	if held {
+		if err := s.apply(ctx, q, row, w.Pre, stored); err != nil {
+			return Result{}, err
+		}
 	}
 
 	// A versioned overwrite grows the space by the whole new size, because
@@ -168,8 +166,39 @@ func (s *Service) commit(ctx context.Context, q store.Querier, w Write) (Result,
 	return out, nil
 }
 
-// apply is the arm of the write the precondition selects. The condition is
-// in the statement in two of the three, and the third holds the row.
+// take holds the row of the path a write names and answers it, or writes the
+// path's first row and answers none.
+//
+// A path with no row has nothing to lock, so two writers can both find it
+// empty. The insert is what orders them: it waits for the other writer's
+// transaction and answers false once that one has the row, and the row is
+// then read again and held, so the second writer replaces the first one's
+// content as any later write does, with its version kept.
+func (s *Service) take(ctx context.Context, q store.Querier, row store.File, pre api.Precondition) (store.File, error) {
+	for {
+		current, err := s.files.GetForUpdate(ctx, q, row.Owner, row.Path)
+		if err == nil {
+			return current, nil
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return store.File{}, fault(ctx, "read the path", err)
+		}
+		if !pre.Allows("") {
+			return store.File{}, refusePrecondition(pre, "")
+		}
+		created, err := s.files.Insert(ctx, q, row)
+		if err != nil {
+			return store.File{}, fault(ctx, "write the path", err)
+		}
+		if created {
+			return store.File{}, nil
+		}
+	}
+}
+
+// apply is the arm of the write to a held row that the precondition selects.
+// The condition is in the statement in two of the three, and the third holds
+// the row.
 func (s *Service) apply(ctx context.Context, q store.Querier, row store.File, pre api.Precondition, stored string) error {
 	switch {
 	case pre.CreateOnly:

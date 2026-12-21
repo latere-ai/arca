@@ -213,7 +213,11 @@ In order, and the order is the contract:
    sha256 in the same pass ([[003-object-store]]).
 7. One transaction: capture the previous row as a version, then apply
    the write with the precondition repeated in SQL, so two writers that
-   both passed step 3 cannot both commit.
+   both passed step 3 cannot both commit. A path with no row has none to
+   hold, so its first row is inserted and never overwritten in the same
+   statement: of two first writes the second waits, finds the row, and
+   goes on as an overwrite, or is refused by its precondition
+   (`TestStoreTwoFirstWritesOfOnePathKeepBothContents`).
 8. Commit, then emit the `put` event.
 
 A failure between the bucket write and the commit leaves an object no

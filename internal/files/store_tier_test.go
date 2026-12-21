@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -356,6 +357,44 @@ func TestStoreTwoConditionalWritersOfOnePathLeaveOneWinner(t *testing.T) {
 	// content as a version and the winner's as the row.
 	if got := len(stores.keys(t)); got != 2 {
 		t.Fatalf("the race left %d objects, and the loser's are not one of them", got)
+	}
+}
+
+// TestStoreTwoFirstWritesOfOnePathKeepBothContents: two writers that both
+// found a path empty land one after the other. One creates it, the other
+// replaces the content and keeps the first as a version, and with
+// If-None-Match: * the other is refused and leaves nothing.
+func TestStoreTwoFirstWritesOfOnePathKeepBothContents(t *testing.T) {
+	for name, tc := range map[string]struct {
+		headers []string
+		loser   int
+		objects int
+	}{
+		"with no precondition":     {nil, http.StatusOK, 2},
+		"asking for an empty path": {[]string{api.HeaderIfNoneMatch, api.Wildcard}, http.StatusPreconditionFailed, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, stores := tier(t)
+			for i := range 10 {
+				path := fmt.Sprintf("files/first/%d.md", i)
+				var codes [2]int
+				var wg sync.WaitGroup
+				for n := range codes {
+					wg.Go(func() { codes[n] = h.put(t, path, fmt.Sprintf("content %d", n), tc.headers...).Code })
+				}
+				wg.Wait()
+				if slices.Sort(codes[:]); codes != [2]int{min(tc.loser, http.StatusCreated), max(tc.loser, http.StatusCreated)} {
+					t.Fatalf("the two first writes answered %v", codes)
+				}
+				if got, want := len(stores.keys(t)), tc.objects*(i+1); got != want {
+					t.Fatalf("the race left %d objects, want %d", got, want)
+				}
+				w := h.call(t, http.MethodGet, h.object(path)+"?versions=1", nil)
+				if got := strings.Count(w.Body.String(), `"version_no"`); got != tc.objects-1 {
+					t.Fatalf("the path has %d versions, want %d: %s", got, tc.objects-1, w.Body)
+				}
+			}
+		})
 	}
 }
 

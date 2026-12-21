@@ -77,10 +77,11 @@ type Files interface {
 	// files_write.go and files_trash.go, where the comment on each says what
 	// it is for.
 	//
-	// Insert and UpdateIfChecksum stay beside them. Insert writes a path
-	// nothing holds at all, which is what spec 004 built first; CreateOnly
-	// is the arm If-None-Match: * reaches, which also revives a trashed
-	// path, so the two are not one statement.
+	// Insert and UpdateIfChecksum stay beside them. Insert writes the first
+	// row of a path and answers false when there is one, live or trashed, so
+	// a writer that found nothing to hold learns of the other that did;
+	// CreateOnly is the arm If-None-Match: * reaches, which also revives a
+	// trashed path, so the two are not one statement.
 	GetForUpdate(ctx context.Context, q Querier, owner, path string) (File, error)
 	Upsert(ctx context.Context, q Querier, f File) error
 	CreateOnly(ctx context.Context, q Querier, f File) (created bool, err error)
@@ -147,9 +148,9 @@ func (files) Insert(ctx context.Context, q Querier, f File) (bool, error) {
 		f.Checksum, f.ChecksumKind, f.IsPublic).Scan(&id)
 	switch {
 	case missing(err):
-		// The path is taken. The caller writes a version or refuses; it
-		// does not overwrite, because the bytes of the two writes are two
-		// objects.
+		// The path is taken. The caller holds the row and then writes a
+		// version or refuses; it does not overwrite, because the bytes of
+		// the two writes are two objects.
 		return false, nil
 	case err != nil:
 		return false, classify(fmt.Sprintf("write %q of %q", f.Path, f.Owner), err)

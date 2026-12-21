@@ -276,3 +276,44 @@ func codeOf(t *testing.T, err error) string {
 	}
 	return refusal.Code
 }
+
+// firstRead runs one function once a write has found its path empty.
+type firstRead struct {
+	store.Files
+	run func()
+}
+
+func (f *firstRead) GetForUpdate(ctx context.Context, q store.Querier, owner, path string) (store.File, error) {
+	row, err := f.Files.GetForUpdate(ctx, q, owner, path)
+	if run := f.run; err != nil && run != nil {
+		f.run = nil
+		run()
+	}
+	return row, err
+}
+
+// TestTwoFirstWritesOfOnePathKeepBothContents: both writers found the path
+// empty, and the one that lands second replaces the first one's content as
+// any later write does, with its version kept.
+func TestTwoFirstWritesOfOnePathKeepBothContents(t *testing.T) {
+	const path = "files/plan.md"
+	files := &firstRead{}
+	h := newHarness(t, func(o *Options) { files.Files = o.Files; o.Files = files })
+	files.run = func() {
+		if w := h.put(t, path, "first"); w.Code != http.StatusCreated {
+			t.Errorf("the first write answered %d: %s", w.Code, w.Body)
+		}
+	}
+	if w := h.put(t, path, "second"); w.Code != http.StatusOK {
+		t.Errorf("the second write answered %d, want an overwrite: %s", w.Code, w.Body)
+	}
+	if row, _ := h.read(t, path); row.Checksum != digest("second") {
+		t.Errorf("the path holds %s, want the second content", row.Checksum)
+	}
+	if got := len(h.store.versions); got != 1 {
+		t.Errorf("the path has %d versions, want the first content", got)
+	}
+	if got, want := h.store.usage[h.owner], int64(len("first")+len("second")); got != want {
+		t.Errorf("the space is charged %d bytes, want %d", got, want)
+	}
+}
