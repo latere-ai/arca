@@ -44,7 +44,7 @@ const skipWithoutTheStack = "set E2E_DATABASE_URL and E2E_S3_ENDPOINT (make up)"
 
 // tier is one surface over the real stores, with the family's stub issuer
 // and stub authorizer behind it.
-func tier(t *testing.T) (*harness, *tierStores) {
+func tier(t *testing.T, opts ...func(*Options)) (*harness, *tierStores) {
 	t.Helper()
 	databaseURL, endpoint := os.Getenv("E2E_DATABASE_URL"), os.Getenv("E2E_S3_ENDPOINT")
 	if databaseURL == "" || endpoint == "" {
@@ -85,6 +85,9 @@ func tier(t *testing.T) (*harness, *tierStores) {
 			MaxUploadBytes: 1 << 20, TrashRetention: 720 * time.Hour,
 		},
 		Now: func() time.Time { return h.clock },
+	}
+	for _, opt := range opts {
+		opt(&o)
 	}
 	surface, err := api.New(api.Options{
 		Verifier: id.Verifier, Authorizer: id.Authorizer,
@@ -392,6 +395,69 @@ func TestStoreAConditionalDeleteAndAConditionalWriteOfOneChecksumLeaveOneWinner(
 		default:
 			t.Fatalf("the delete answered %d and the write %d; one of them must refuse", deleted, written)
 		}
+	}
+}
+
+// during answers a function that starts another request while one is under
+// way and waits for it a moment. A request that has to wait for the first
+// one's row is still running when it returns, and the case waits for the
+// answer after the first has ended.
+func during(request func() int) (start func(), answer func() int) {
+	done := make(chan int, 1)
+	return func() {
+			go func() { done <- request() }()
+			select {
+			case status := <-done:
+				done <- status
+			case <-time.After(300 * time.Millisecond):
+			}
+		}, func() int {
+			return <-done
+		}
+}
+
+// afterRead runs one function once a restore has read its version.
+type afterRead struct {
+	store.Versions
+	run func()
+}
+
+func (a *afterRead) Get(ctx context.Context, q store.Querier, owner, path string, n int) (store.Version, error) {
+	v, err := a.Versions.Get(ctx, q, owner, path, n)
+	if run := a.run; run != nil {
+		a.run = nil
+		run()
+	}
+	return v, err
+}
+
+// TestStoreAPruneWaitsForTheRestoreOfItsVersion: a version is deleted while
+// a restore is making it current. The restore keeps the content, the delete
+// finds no version left, and both contents are still in the bucket.
+func TestStoreAPruneWaitsForTheRestoreOfItsVersion(t *testing.T) {
+	const path = "files/plan.md"
+	versions := &afterRead{Versions: store.NewVersions()}
+	h, stores := tier(t, func(o *Options) { o.Versions = versions })
+	h.seed(t, path, "first")
+	h.seed(t, path, "second")
+	var pruned func() int
+	versions.run, pruned = during(func() int {
+		return h.call(t, http.MethodDelete, h.object(path)+"?version=1", nil).Code
+	})
+	if w := h.post(t, path, `{"restore_version":1}`); w.Code != http.StatusOK {
+		t.Fatalf("the restore answered %d: %s", w.Code, w.Body)
+	}
+	if status := pruned(); status != http.StatusNotFound {
+		t.Errorf("the delete of a version made current answered %d", status)
+	}
+	for query, want := range map[string]string{"": "first", "?version=2": "second"} {
+		w := h.call(t, http.MethodGet, h.object(path)+query, nil)
+		if w.Code != http.StatusOK || w.Body.String() != want {
+			t.Errorf("%s%s reads %d %q, want %q", path, query, w.Code, w.Body, want)
+		}
+	}
+	if got := len(stores.keys(t)); got != 2 {
+		t.Errorf("the bucket holds %d objects, want both contents", got)
 	}
 }
 

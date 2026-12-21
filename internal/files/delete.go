@@ -228,6 +228,12 @@ func (s *Service) removeVersion(w http.ResponseWriter, r *http.Request) {
 
 	var pruned store.Version
 	err = s.db.Tx(ctx, func(q store.Querier) error {
+		// The path's row is held first, as every write of the path holds it:
+		// a restore that read this version puts its object back on the row
+		// or finds the version gone, and never half of each.
+		if err := s.hold(ctx, q, t, api.Precondition{}); err != nil {
+			return err
+		}
 		v, removed, err := s.versions.Delete(ctx, q, t.Owner, t.Path, n)
 		switch {
 		case err != nil:

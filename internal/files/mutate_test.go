@@ -4,12 +4,14 @@
 package files
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"latere.ai/x/arca/internal/api"
+	"latere.ai/x/arca/internal/store"
 )
 
 // post drives the one verb route on an object.
@@ -183,5 +185,31 @@ func TestAVersionThatIsNotThereAndAVersionNumberThatIsNotOneAreRefused(t *testin
 	}
 	if got := code(t, h.call(t, http.MethodGet, h.object("files/plan.md")+"?versions=1&cursor=x", nil)); got != api.CodeInvalidField {
 		t.Error("a cursor that is not a version number was accepted")
+	}
+}
+
+// noneRemoved answers that a version's row was not there to delete.
+type noneRemoved struct{ store.Versions }
+
+func (noneRemoved) Delete(context.Context, store.Querier, string, string, int) (store.Version, bool, error) {
+	return store.Version{}, false, nil
+}
+
+// TestARestoreOfAVersionThatIsGoneChangesNothing: the version's row left
+// between the read and its delete, so what it named may be gone too, and the
+// path keeps the content it has.
+func TestARestoreOfAVersionThatIsGoneChangesNothing(t *testing.T) {
+	const path = "files/notes/plan.md"
+	h := newHarness(t, func(o *Options) { o.Versions = noneRemoved{o.Versions} })
+	h.seed(t, path, "first")
+	before := h.seed(t, path, "second")
+	if got := code(t, h.post(t, path, `{"restore_version":1}`)); got != api.CodeNotFound {
+		t.Fatalf("the restore of a version that is gone is %q", got)
+	}
+	if row, _ := h.read(t, path); row.ObjectID != before.ObjectID {
+		t.Error("a refused restore changed what the path names")
+	}
+	if got := len(h.store.versions); got != 1 {
+		t.Errorf("a refused restore left %d versions, want the one there was", got)
 	}
 }

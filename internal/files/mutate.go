@@ -220,8 +220,12 @@ func (s *Service) restoreVersion(w http.ResponseWriter, r *http.Request, n int) 
 		}); err != nil {
 			return fault(ctx, "write the path", err)
 		}
-		if _, _, err := s.versions.Delete(ctx, q, t.Owner, t.Path, n); err != nil {
+		_, removed, err := s.versions.Delete(ctx, q, t.Owner, t.Path, n)
+		switch {
+		case err != nil:
 			return fault(ctx, "remove the restored version", err)
+		case !removed:
+			return api.Refuse(api.CodeNotFound, "%q has no version %d", t.Path, n)
 		}
 		restored, err = s.files.Get(ctx, q, t.Owner, t.Path)
 		if err != nil {

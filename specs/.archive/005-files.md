@@ -405,6 +405,13 @@ metadata becomes the row, and the restored version leaves the list,
 because its object now backs the live file and a later retention pass
 would otherwise delete bytes that are in use.
 
+**Amended 2026-12-22:** the delete of one version holds the file's row
+first, as every write of the path does, so it waits for a restore of that
+version and then finds none, and a restore whose version left the list is
+`404 not_found` and changes nothing.
+`TestStoreAPruneWaitsForTheRestoreOfItsVersion` and
+`TestARestoreOfAVersionThatIsGoneChangesNothing` hold it.
+
 Retention is the newest 10 versions per path and nothing older than 30
 days, whichever trims first, applied by
 [[010-events-and-reaper]]. Both are constants, not configuration:

@@ -27,6 +27,10 @@ refused before it is pushed.
   content becomes readable without a token and the content it replaced stops
   being so. Revoking the last public link leaves nothing of the file public.
 
+- **Restoring a version and deleting it at the same moment keeps the file
+  readable.** One of the two now wins: the restore keeps the content and the
+  delete answers 404, or the version is gone and the restore answers 404.
+
 ## v0.14.1 - 2026-12-11
 
 ### Changed
