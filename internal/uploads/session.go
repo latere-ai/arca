@@ -206,11 +206,16 @@ func (s *Service) close(ctx context.Context, held store.Session) error {
 		return fault(ctx, "discard the parts of the upload", err)
 	}
 	return files.Committed(closing, s.content.DB().Tx(closing, func(q store.Querier) error {
-		if _, err := s.sessions.Delete(closing, q, held.ID); err != nil {
+		removed, err := s.sessions.Delete(closing, q, held.ID)
+		if err != nil {
 			return fault(closing, "close the upload", err)
 		}
-		// The declared bytes were charged when the session opened, and a
-		// session that is gone holds none of them.
+		// The declared bytes were charged when the session opened, and the
+		// request that removes the row gives them back. A row another request
+		// removed first took them with it.
+		if !removed {
+			return nil
+		}
 		if _, err := s.content.Ledger().Release(closing, q, held.Owner, held.DeclaredSize); err != nil {
 			return fault(closing, "record what the space holds", err)
 		}

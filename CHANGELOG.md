@@ -6,6 +6,12 @@ refused before it is pushed.
 
 ## Unreleased
 
+### Fixed
+
+- **An upload that is closed twice gives its bytes back to the space once.**
+  Two aborts at the same moment, or an abort while the session expired, had
+  each taken the declared size off what the space is charged.
+
 ## v0.14.1 - 2026-12-11
 
 ### Changed
