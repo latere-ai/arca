@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
 	"strings"
 
 	"latere.ai/x/arca/internal/api"
@@ -163,6 +164,17 @@ func Committed(ctx context.Context, err error) error {
 		return err
 	}
 	return fault(ctx, "record the write", err)
+}
+
+// Caused reports whether the caller's own request is why a write failed,
+// which is every refusal the error table of spec 013 answers below 500. Only
+// then is it known that no row was written: the transaction's body refused
+// and the transaction was rolled back. A store that failed may have
+// committed before its answer was lost, so bytes a write put in the bucket
+// are the reaper's to judge, which asks the rows.
+func Caused(err error) bool {
+	refusal, named := errors.AsType[*api.Refusal](err)
+	return named && api.Status(refusal.Code) < http.StatusInternalServerError
 }
 
 // Caller is the subject the verified token identifies, and "" outside a

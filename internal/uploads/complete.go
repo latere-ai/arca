@@ -129,7 +129,7 @@ func (s *Service) complete(w http.ResponseWriter, r *http.Request) {
 		// one. The session goes first, because its row names the object too.
 		// A store that failed will come back, so both stay and the retry
 		// resumes from the row write rather than from a part.
-		if caused(err) {
+		if files.Caused(err) {
 			s.give(ctx, held)
 			s.content.DropUnreferenced(ctx, held.ObjectID)
 		}
@@ -196,15 +196,6 @@ func (s *Service) doomed(ctx context.Context, held store.Session, pre api.Precon
 	}
 	return api.Refuse(api.CodePreconditionFailed,
 		"the path holds %s and the request required another state", what(stored))
-}
-
-// caused reports whether the caller's own request is why a write failed,
-// which is every refusal the error table of spec 013 answers below 500. A
-// store that failed is not one of them, and what it owes the caller is a
-// retry that works rather than an upload to do again.
-func caused(err error) bool {
-	refusal, named := errors.AsType[*api.Refusal](err)
-	return named && api.Status(refusal.Code) < http.StatusInternalServerError
 }
 
 // what names what a path holds, with a word for the path that holds nothing.

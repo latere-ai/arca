@@ -4,10 +4,12 @@
 package files
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -15,6 +17,7 @@ import (
 
 	"latere.ai/x/arca/internal/api"
 	"latere.ai/x/arca/internal/blob"
+	"latere.ai/x/arca/internal/store"
 )
 
 // digest is the checksum a put of this content answers.
@@ -194,9 +197,6 @@ func TestALedgerThatCannotBeWrittenTakesTheWriteDownWithIt(t *testing.T) {
 	if _, err := h.store.Get(t.Context(), nil, h.owner, "files/plan.md"); err == nil {
 		t.Error("a write whose charge failed left a row")
 	}
-	if got := len(h.objects.Keys()); got != 0 {
-		t.Errorf("a write whose charge failed left %d objects", got)
-	}
 }
 
 func TestAWriteThatFailsAfterTheBucketLeavesNoRow(t *testing.T) {
@@ -209,10 +209,51 @@ func TestAWriteThatFailsAfterTheBucketLeavesNoRow(t *testing.T) {
 	if _, err := h.store.Get(t.Context(), nil, h.owner, "files/plan.md"); err == nil {
 		t.Error("a write whose commit failed left a row")
 	}
-	// The key was fresh and nothing else could reference it, so the handler
-	// removed it rather than leaving the reaper anything to find.
-	if got := len(h.objects.Keys()); got != 0 {
-		t.Errorf("a write whose commit failed left %d objects", got)
+	// A database that failed does not say whether the row landed, so the
+	// bytes are the reaper's, which reads the rows before it removes any.
+	if got := len(h.objects.Keys()); got != 1 {
+		t.Errorf("a write whose commit failed left %d objects, want its own", got)
+	}
+}
+
+// lostAnswer commits every transaction and, once lost is set, reports the
+// connection dropped, which is what a connection that ends during COMMIT
+// leaves.
+type lostAnswer struct {
+	*memory
+	lost bool
+}
+
+func (l *lostAnswer) Tx(ctx context.Context, fn func(store.Querier) error) error {
+	if err := l.memory.Tx(ctx, fn); err != nil || !l.lost {
+		return err
+	}
+	return errors.New("store: commit: unexpected EOF")
+}
+
+// TestAWriteWhoseCommitAnswerWasLostKeepsItsBytes: the caller reads an
+// outage, and the rows the database did write still have their objects.
+func TestAWriteWhoseCommitAnswerWasLostKeepsItsBytes(t *testing.T) {
+	db := &lostAnswer{}
+	h := newHarness(t, func(o *Options) { db.memory = o.DB.(*memory); o.DB = db })
+	h.seed(t, "files/notes/a.md", "a")
+	db.lost = true
+	for what, w := range map[string]*httptest.ResponseRecorder{
+		"a write":            h.put(t, "files/plan.md", "first"),
+		"a copy of a folder": h.post(t, "files/notes", `{"copy_to":"files/copies","recursive":true}`),
+	} {
+		if got := code(t, w); got != api.CodeStorageUnavailable {
+			t.Errorf("%s whose commit answer was lost is %q", what, got)
+		}
+	}
+	for _, path := range []string{"files/plan.md", "files/copies/a.md"} {
+		row, err := h.store.Get(t.Context(), nil, h.owner, path)
+		if err != nil {
+			t.Fatalf("the database holds no row at %s: %v", path, err)
+		}
+		if _, held := h.objects.Bytes(row.ObjectID.Key("arca/")); !held {
+			t.Errorf("the bucket does not hold the object of %s", path)
+		}
 	}
 }
 

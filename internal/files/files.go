@@ -20,11 +20,12 @@
 // request cannot be written to learn what somebody else owns.
 //
 // The order of the two stores is invariant 1's. A write puts the bytes and
-// then the row, so a failure between them leaves bytes no row points at,
+// then the row, so a refusal between them leaves bytes no row points at,
 // which the handler deletes at once because the key is fresh and nothing
-// else can reference it. A hard delete removes the row and then the bytes,
-// so a failure between them leaves bytes the reaper finds and never a row
-// whose object is gone.
+// else can reference it. A database that failed there may have written the
+// row, so those bytes are left for the reaper, which reads the rows. A hard
+// delete removes the row and then the bytes, so a failure between them
+// leaves bytes the reaper finds and never a row whose object is gone.
 package files
 
 import (

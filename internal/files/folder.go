@@ -542,7 +542,8 @@ func (s *Service) moveFolder(w http.ResponseWriter, r *http.Request, to string) 
 // so a destination a live object holds refuses the whole copy as path_taken
 // and a charge past the answer's limit refuses it as quota_exceeded. A
 // refusal leaves no row, and the keys this call wrote are deleted at once:
-// each is an id minted here, so nothing else can name it.
+// each is an id minted here, so nothing else can name it. A store that
+// failed may have committed the rows first, so the keys stay for the reaper.
 func (s *Service) copyAll(ctx context.Context, owner string, items []folderItem, limits Limits,
 	unchanged func(context.Context, store.Querier) error) ([]Result, error) {
 	if err := s.copyBytes(ctx, items); err != nil {
@@ -574,7 +575,9 @@ func (s *Service) copyAll(ctx context.Context, owner string, items []folderItem,
 		return nil
 	})
 	if err != nil {
-		s.dropCopies(ctx, items)
+		if Caused(err) {
+			s.dropCopies(ctx, items)
+		}
 		return nil, Committed(ctx, err)
 	}
 	// A destination that revived a trashed path under limits.versions:

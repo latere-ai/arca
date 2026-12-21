@@ -694,32 +694,34 @@ func TestAFolderCopyMovesNoByteThroughTheServer(t *testing.T) {
 // TestACopyThatIsRefusedWritesNothing is criterion 18: a copy onto a path a
 // live object holds is path_taken, a copy past the answer's byte limit is
 // quota_exceeded, a store that fails is storage_unavailable, and each
-// leaves no row and no key it wrote.
+// leaves no row and no key it wrote. The one exception is a database that
+// failed, which may have written the rows: its keys are the reaper's.
 func TestACopyThatIsRefusedWritesNothing(t *testing.T) {
 	for _, c := range []struct {
 		name  string
 		setup func(h *harness)
 		body  string
 		want  string
+		left  int
 	}{
 		{"a destination a live object holds", func(h *harness) {
 			h.seed(t, "files/reports/deep/b.md", "taken")
-		}, `{"copy_to":"files/reports","recursive":true}`, api.CodePathTaken},
+		}, `{"copy_to":"files/reports","recursive":true}`, api.CodePathTaken, 0},
 		{"past the answer's byte limit", func(h *harness) {
 			h.asked.limits = fmt.Sprintf(`{"quota_bytes":%d}`, h.store.usage[h.owner]+5)
-		}, `{"copy_to":"files/reports","recursive":true}`, api.CodeQuotaExceeded},
+		}, `{"copy_to":"files/reports","recursive":true}`, api.CodeQuotaExceeded, 0},
 		{"a bucket that will not copy", func(h *harness) {
 			h.bucket.FailNth(blob.MethodCopy, 2, errOutage)
-		}, `{"copy_to":"files/reports","recursive":true}`, api.CodeStorageUnavailable},
+		}, `{"copy_to":"files/reports","recursive":true}`, api.CodeStorageUnavailable, 0},
 		{"a database that will not commit", func(h *harness) {
 			h.store.failTx = errOutage
-		}, `{"copy_to":"files/reports","recursive":true}`, api.CodeStorageUnavailable},
+		}, `{"copy_to":"files/reports","recursive":true}`, api.CodeStorageUnavailable, 2},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			h := newHarness(t)
 			folderOf(t, h)
 			c.setup(h)
-			rows, keys, usage := len(h.store.files), len(h.objects.Keys()), h.store.usage[h.owner]
+			rows, keys, usage := len(h.store.files), len(h.objects.Keys())+c.left, h.store.usage[h.owner]
 			events := len(h.store.events)
 
 			if got := code(t, h.post(t, "files/notes", c.body)); got != c.want {

@@ -84,10 +84,14 @@ func (s *Service) put(w http.ResponseWriter, r *http.Request) {
 		Pre:          pre, Limit: limits.Quota, NoVersion: limits.NoVersions,
 	})
 	if err != nil {
-		// Nothing points at the key this request wrote, and nothing else
+		// Nothing points at the key a refused write put, and nothing else
 		// can: it is an id minted a moment ago. Deleting it now is what
-		// keeps a refused write from leaving the reaper anything to find.
-		s.drop(ctx, key)
+		// keeps a refused write from leaving the reaper anything to find. A
+		// store that failed may have committed the row first, so its bytes
+		// stay for the reaper, which reads the rows.
+		if Caused(err) {
+			s.drop(ctx, key)
+		}
 		api.WriteError(w, r, err)
 		return
 	}

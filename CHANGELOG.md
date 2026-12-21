@@ -17,6 +17,11 @@ refused before it is pushed.
   space a second time. The second now answers 404, or 412 when its
   precondition no longer holds, and changes nothing.
 
+- **A write keeps its content when the database's answer is lost.** When the
+  connection dropped as a write or a copy was recorded, the file could be
+  listed while its content was already removed. The content now stays, and
+  what no file names is collected by the reaper a day later.
+
 ## v0.14.1 - 2026-12-11
 
 ### Changed

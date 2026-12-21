@@ -223,6 +223,13 @@ reference it. The predecessor had to reason about when deleting its own
 upload would destroy the live file; keys derived from ids remove the
 question.
 
+**Amended 2026-12-22:** the handler deletes the object only when it
+refused the write itself, which is every refusal below `500`. A database
+that failed may have committed before its answer was lost, so the object is
+left for the reaper, which reads the rows. A copy keeps the same rule for
+every object it wrote. `TestAWriteWhoseCommitAnswerWasLostKeepsItsBytes`
+holds it.
+
 The response carries the checksum as the `ETag` and, for a public
 object, the URL a reader can use:
 
