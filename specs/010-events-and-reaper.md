@@ -395,11 +395,17 @@ the primary key, authorized with `event.read`:
 }
 ```
 
-A consumer replays from any cursor it kept; the envelope is [[013-api]]'s, `entries` and `next_cursor`, and an absent `next_cursor` is the end of the log. The ids are monotonic per
-space, so a tail is gapless for a given cursor. An authorizer that wants
-a caller to see only part of a space's log answers the `event.read`
-question with a `filter` and the handler narrows its own query
-([[006-identity]]); Arca applies no scoping of its own.
+A consumer replays from any cursor it kept; the envelope is [[013-api]]'s, `entries` and `next_cursor`, and an absent `next_cursor` is the end of the log. A page is ordered by id and
+a walk reads every event committed before it started, each once. An id is
+taken when an event is written and is visible when its transaction commits,
+so an event can appear behind one with a higher id that was already read,
+and an id a write rolled back never appears. A consumer that must miss
+nothing therefore overlaps: it asks again from an id it read some time
+before the last one, a minute is far longer than any append takes, and
+skips the ids it has handled. An authorizer that wants a caller to see only
+part of a space's log answers the `event.read` question with a `filter` and
+the handler narrows its own query ([[006-identity]]); Arca applies no
+scoping of its own.
 
 An answer's `limits.omit` leaves subtrees out of the tail
 ([028-one-tree](.archive/028-one-tree.md)): an event whose `path`, or whose `detail.from`, is at
@@ -550,7 +556,7 @@ restore, which read this spec's numbers but are their own surface
 | 6 | A ledger read or write that fails refuses the write with `storage_unavailable` and leaves neither a row nor a charge | `TestUsageFailsClosed`, with a failing stub |
 | 7 | An open upload session's declared bytes count against the space, and completing, aborting, and reaping each leave the ledger equal to a fresh recomputation | `TestOpenSessionsCount`, a store-tier test with [007-uploads](.archive/007-uploads.md) |
 | 8 | Every action a handler appends is in the closed table, and no handler appends an action outside it | a test that walks the append sites against `internal/events`'s table |
-| 9 | The tail is gapless for a given cursor across a concurrent write burst | store-tier test |
+| 9 | A walk of the tail from any cursor, begun after a concurrent write burst has committed, reads every row of the burst once | store-tier test |
 | 10 | An `event.read` answer carrying a `filter` narrows the page, and no handler scopes by a claim | `TestEventFilter`, plus [017-conformance-suite](.archive/017-conformance-suite.md)'s row with a recording authorizer |
 | 11 | A put that fails after the bucket write leaves bytes with no row, and pass 1 reaps them after the grace window and not before | the fault test [001-architecture](.archive/001-architecture.md) criterion 5 names, run against MinIO |
 | 12 | A delete that fails after the row is gone leaves no visible object, and pass 1 reaps the bytes | criterion 6 of the same |

@@ -269,9 +269,10 @@ func TestStoreTheLedgerNeverGoesBelowNothing(t *testing.T) {
 	}
 }
 
-// Criterion 9 of spec 010 against Postgres: the tail is gapless for a given
-// cursor across a concurrent write burst. The walk runs after the burst, so
-// every row the burst committed is visible to it and each is read once.
+// Criterion 9 of spec 010 against Postgres: a walk of the tail begun after a
+// concurrent write burst has committed reads every row of the burst once. A
+// walk during the burst promises less, because an id is taken before its row
+// is visible.
 func TestStoreTheTailIsGaplessAcrossABurst(t *testing.T) {
 	db, log := tier(t), NewLog()
 	const writers, each = 8, 25

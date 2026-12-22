@@ -607,9 +607,12 @@ Every change to a space appends one event:
 action: a `move` and a `copy` carry `from`, the source path, and a
 `delete` of a folder carries `recursive` with the counts
 [folders](#folders) describes, so one event may stand for many objects. A
-consumer that wants to act on changes tails this route: it keeps the last
-`next_cursor` it read and asks again from there. The log keeps 30 days;
-a consumer that needs a longer history stores what it reads.
+consumer that wants to act on changes tails this route: it keeps the `id` of
+the last event it read and asks again with it as `cursor`. Two changes made
+at the same moment can appear out of `id` order, so a consumer that must miss
+none asks again from an `id` it read a minute earlier and skips the ones it
+has handled. The log keeps 30 days; a consumer that needs a longer history
+stores what it reads.
 
 ## Administration
 
