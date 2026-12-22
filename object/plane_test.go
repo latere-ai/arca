@@ -39,3 +39,18 @@ func TestSplitPathReadsThePlaneAndLeavesTheRestAlone(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckPathRefusesWhatIsNotAPath(t *testing.T) {
+	for _, path := range []string{"files", "files/a", "files/a b/c.md", "files/.hidden/...", "other/x"} {
+		if err := CheckPath(path); err != nil {
+			t.Errorf("CheckPath(%q) = %v", path, err)
+		}
+	}
+	for _, path := range []string{
+		"", "/", "/files/a", "files/", "files//a", "files/./a", "files/../a", "..", "files/a\x00", "files/a\nb", "files/a\x7f",
+	} {
+		if err := CheckPath(path); err == nil {
+			t.Errorf("CheckPath(%q) accepted it", path)
+		}
+	}
+}

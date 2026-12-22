@@ -8,7 +8,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"strings"
 
 	"latere.ai/x/arca/internal/api"
 	"latere.ai/x/arca/internal/auth"
@@ -32,11 +31,6 @@ type Target struct {
 // names no space this server could have written, so it is refused before it
 // reaches a query.
 const MaxSubject = 512
-
-// meAlias is the one alias the owner takes: the caller's own space. A
-// response renders the subject in full and never an alias, so a client that
-// stores what it read can send it back (spec 013).
-const meAlias = "me"
 
 // Target resolves the space and the path a request named. It reads no row:
 // a space is one tree (spec 028), so a path that is one is in it.
@@ -69,7 +63,7 @@ func (s *Service) resolve(ctx context.Context, owner, path string, valid func(st
 // subject the caller sent back.
 func (s *Service) owner(ctx context.Context, raw string) (string, error) {
 	caller := Caller(ctx)
-	if raw == "" || raw == meAlias {
+	if raw == "" || raw == auth.Me {
 		if caller == "" {
 			return "", api.Refuse(api.CodeUnauthenticated, "the alias me names the caller's own space and this request carries no caller")
 		}
@@ -94,21 +88,8 @@ func (s *Service) owner(ctx context.Context, raw string) (string, error) {
 //   - the first segment is the plane of spec 001, files, and something
 //     follows it
 func ValidatePath(path string) (object.Plane, error) {
-	switch {
-	case path == "":
-		return "", api.Refuse(api.CodeInvalidPath, "the path is empty").About("path")
-	case strings.HasPrefix(path, "/") || strings.HasSuffix(path, "/"):
-		return "", api.Refuse(api.CodeInvalidPath, "the path %q is rooted or ends in a slash", path).About("path")
-	case !printable(path):
-		return "", api.Refuse(api.CodeInvalidPath, "the path holds a character this server does not store").About("path")
-	}
-	for segment := range strings.SplitSeq(path, "/") {
-		switch segment {
-		case "":
-			return "", api.Refuse(api.CodeInvalidPath, "the path %q has an empty segment", path).About("path")
-		case ".", "..":
-			return "", api.Refuse(api.CodeInvalidPath, "the path %q names a segment that is not a name", path).About("path")
-		}
+	if err := object.CheckPath(path); err != nil {
+		return "", api.Refuse(api.CodeInvalidPath, "%s", err).About("path")
 	}
 	plane, _, err := object.SplitPath(path)
 	if err != nil {

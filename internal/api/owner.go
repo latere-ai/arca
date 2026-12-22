@@ -10,12 +10,6 @@ import (
 	"latere.ai/x/arca/internal/auth"
 )
 
-// Me is the one alias spec 013 keeps: the caller's own space. The u-<uuid>
-// and o-<uuid> forms of the service Arca replaces are gone with the claims
-// that produced them, and there is no org alias, because that one was read
-// from a claim (spec 019).
-const Me = "me"
-
 // Owner resolves the space a request named. A response always renders the
 // subject in full, so a client that stores what it read sends it back here
 // and addresses the same space.
@@ -27,7 +21,7 @@ const Me = "me"
 // The percent-encoding of a subject in a path is the router's to undo, and
 // of one in a query the URL's, so what arrives here is the subject itself.
 func Owner(ctx context.Context, name string) (string, error) {
-	if name != "" && name != Me {
+	if name != "" && name != auth.Me {
 		return name, nil
 	}
 	subject := auth.CallerFrom(ctx).Subject
@@ -35,7 +29,7 @@ func Owner(ctx context.Context, name string) (string, error) {
 		// The three public link routes carry no caller, and every other
 		// route runs behind the verifier, so this is a caller that reached
 		// a route it cannot address a space on.
-		return "", Refuse(CodeInvalidField, "%s names the caller's own space, and this request has no caller", Me).About("owner")
+		return "", Refuse(CodeInvalidField, "%s names the caller's own space, and this request has no caller", auth.Me).About("owner")
 	}
 	return subject, nil
 }

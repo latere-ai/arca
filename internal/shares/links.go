@@ -19,6 +19,7 @@ import (
 	"latere.ai/x/arca/internal/auth"
 	"latere.ai/x/arca/internal/blob"
 	"latere.ai/x/arca/internal/store"
+	"latere.ai/x/arca/object"
 )
 
 // HeaderReferrerPolicy and NoReferrer keep a token out of the next request a
@@ -549,7 +550,7 @@ func (s *Service) LinkList(w http.ResponseWriter, r *http.Request) {
 func (s *Service) LinkFile(w http.ResponseWriter, r *http.Request) {
 	noReferrer(w)
 	path := r.PathValue("path")
-	if err := usablePath(path); err != nil {
+	if err := object.CheckPath(path); err != nil {
 		// A path this server does not accept names no object, and a link
 		// route says nothing more than that about what it holds.
 		api.WriteError(w, r, notFound())

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"latere.ai/x/arca/internal/api"
+	"latere.ai/x/arca/internal/auth"
 	"latere.ai/x/arca/internal/blob"
 	"latere.ai/x/arca/internal/store"
 	"latere.ai/x/arca/object"
@@ -219,7 +220,7 @@ func TestTheHelpersEveryHandlerShares(t *testing.T) {
 // TestTheAliasMeNeedsACallerAndAResponseRendersTheSubjectInFull.
 func TestTheAliasMeNeedsACallerAndAResponseRendersTheSubjectInFull(t *testing.T) {
 	s := built(t, Options{DB: newMemory(), Config: configOf(8, 16)})
-	if _, err := s.owner(t.Context(), meAlias); err == nil {
+	if _, err := s.owner(t.Context(), auth.Me); err == nil {
 		t.Fatal("the alias me resolved with no caller")
 	} else if got := codeOf(t, err); got != api.CodeUnauthenticated {
 		t.Fatalf("the alias me with no caller is %q", got)

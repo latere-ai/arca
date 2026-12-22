@@ -97,11 +97,6 @@ const (
 	MaxLimit = 1000
 )
 
-// meAlias is the one alias the owner parameter takes: the caller's own
-// space. A response renders the subject in full and never an alias, so a
-// client that stores what it read can send it back (spec 013).
-const meAlias = "me"
-
 // Handler answers GET /v1/events: one page of a space's log, oldest first,
 // keyset paginated on the primary key.
 //
@@ -118,7 +113,7 @@ func Handler(log Log, q store.Querier, g Guard, refuse Refuser) http.Handler {
 			return
 		}
 		owner := r.URL.Query().Get("owner")
-		if owner == "" || owner == meAlias {
+		if owner == "" || owner == auth.Me {
 			owner = caller
 		}
 		query, problem := parseQuery(r, owner)

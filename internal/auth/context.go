@@ -30,6 +30,12 @@ func WithCaller(ctx context.Context, c Caller) context.Context {
 	return context.WithValue(ctx, callerKey{}, c)
 }
 
+// Me is the one alias an owner takes: the caller's own space. A response
+// renders the subject in full and never the alias, so a client that stores
+// what it read can send it back (spec 013). There is no alias for an
+// organization's space, which would have to be read from a claim (spec 019).
+const Me = "me"
+
 // CallerFrom reads the verified caller. The zero Caller is the anonymous
 // one, which is what a public link route sees and what a question about it
 // carries.

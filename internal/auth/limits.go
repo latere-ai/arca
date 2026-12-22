@@ -7,7 +7,6 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
-	"strings"
 
 	"latere.ai/x/arca/object"
 )
@@ -92,19 +91,5 @@ func omittable(prefix string) error {
 	if _, _, err := object.SplitPath(prefix); err != nil {
 		return err
 	}
-	if strings.HasSuffix(prefix, "/") {
-		return fmt.Errorf("the prefix %q ends in a slash", prefix)
-	}
-	for segment := range strings.SplitSeq(prefix, "/") {
-		switch segment {
-		case "":
-			return fmt.Errorf("the prefix %q has an empty segment", prefix)
-		case ".", "..":
-			return fmt.Errorf("the prefix %q names a segment that is not a name", prefix)
-		}
-	}
-	if strings.ContainsFunc(prefix, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
-		return fmt.Errorf("the prefix holds a character this server does not store")
-	}
-	return nil
+	return object.CheckPath(prefix)
 }

@@ -6,6 +6,11 @@ refused before it is pushed.
 
 ## Unreleased
 
+### Added
+
+- **`object.CheckPath` says whether a path has the shape Arca stores.** It is
+  the check the server runs, so a client can run it before it sends one.
+
 ### Fixed
 
 - **An upload that is closed twice gives its bytes back to the space once.**

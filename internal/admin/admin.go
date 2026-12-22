@@ -43,11 +43,6 @@ import (
 	"latere.ai/x/arca/internal/store"
 )
 
-// OwnerAlias is the spelling of the caller's own space, so a client that has
-// not read its own subject back still addresses it. It is spec 013's alias,
-// spelled the same here because one client reads both surfaces.
-const OwnerAlias = "me"
-
 // KindFile is what a restore brings back: a trashed object returned to its
 // path. The answer names the kind, as it did when the route restored a
 // second kind beside it, so a client that reads the member keeps working.
@@ -189,7 +184,7 @@ func New(o Options) (*Service, error) {
 // subject in full and never an alias, so what a client stores is what it can
 // send back.
 func space(r *http.Request, given string) (string, error) {
-	if given != "" && given != OwnerAlias {
+	if given != "" && given != auth.Me {
 		return given, nil
 	}
 	caller := auth.CallerFrom(r.Context()).Subject

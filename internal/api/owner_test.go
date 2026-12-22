@@ -28,7 +28,7 @@ func TestOwnerResolvesTheAliasAndTheSubject(t *testing.T) {
 	r := asAlice("/v1/shares")
 	for _, c := range []struct{ name, want string }{
 		{"", alice},
-		{Me, alice},
+		{auth.Me, alice},
 		{"https://issuer.example|other", "https://issuer.example|other"},
 	} {
 		got, err := Owner(r.Context(), c.name)
@@ -42,7 +42,7 @@ func TestOwnerResolvesTheAliasAndTheSubject(t *testing.T) {
 // alias is a field a caller cannot use there.
 func TestTheAliasNeedsACaller(t *testing.T) {
 	anonymous := httptest.NewRequest(http.MethodGet, "/v1/shares/links/t0ken", nil)
-	if _, err := Owner(anonymous.Context(), Me); err == nil {
+	if _, err := Owner(anonymous.Context(), auth.Me); err == nil {
 		t.Error("me resolved with no caller")
 	}
 	if _, err := Owner(anonymous.Context(), ""); err == nil {

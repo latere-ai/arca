@@ -27,8 +27,8 @@ func cleanPrefix(raw string) (string, error) {
 	if prefix == "" {
 		return "", api.Refuse(api.CodeMissingField, "a grant covers a subtree, and none is named").About("path_prefix")
 	}
-	if err := usablePath(prefix); err != nil {
-		return "", err
+	if err := object.CheckPath(prefix); err != nil {
+		return "", api.Refuse(api.CodeInvalidPath, "%s", err).About("path")
 	}
 	// The plane on its own is the whole of it, and anything deeper is read
 	// for the plane it is rooted in. Which prefix is the plane is the
@@ -40,36 +40,6 @@ func cleanPrefix(raw string) (string, error) {
 			object.PlaneFiles.Prefix(), prefix).About("path_prefix")
 	}
 	return prefix, nil
-}
-
-// usablePath refuses what no path of this server may hold: an empty segment,
-// a relative segment, a leading slash, and a control character. It judges the
-// shape and not the plane, so one rule serves a prefix and the path a link
-// route is asked for.
-func usablePath(path string) error {
-	refuse := func(why string) error {
-		return api.Refuse(api.CodeInvalidPath, "%q %s", path, why).About("path")
-	}
-	switch {
-	case path == "":
-		return refuse("is empty")
-	case strings.HasPrefix(path, "/"):
-		return refuse("begins with a slash, and a path is rooted in a plane")
-	case strings.HasSuffix(path, "/"):
-		return refuse("ends with a slash, and a path names an object")
-	}
-	for segment := range strings.SplitSeq(path, "/") {
-		switch segment {
-		case "":
-			return refuse("has an empty segment")
-		case ".", "..":
-			return refuse("has a relative segment, and a path is not resolved")
-		}
-	}
-	if strings.ContainsFunc(path, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
-		return refuse("holds a control character")
-	}
-	return nil
 }
 
 // covers reports whether a grant on prefix covers path: the path is the

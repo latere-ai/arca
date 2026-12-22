@@ -4,6 +4,7 @@
 package object
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -41,4 +42,29 @@ func SplitPath(path string) (Plane, string, error) {
 		return "", "", fmt.Errorf("object: path %q names the plane and nothing in it", path)
 	}
 	return PlaneFiles, rest, nil
+}
+
+// CheckPath judges the shape every path of a space has, before a caller reads
+// it for its plane: no leading or trailing slash, no segment that is empty,
+// "." or "..", and no control character, which neither a database column nor a
+// log line can carry. The error is a sentence about the path, so a caller
+// puts it in its own refusal as it is.
+func CheckPath(path string) error {
+	switch {
+	case path == "":
+		return errors.New("the path is empty")
+	case strings.HasPrefix(path, "/") || strings.HasSuffix(path, "/"):
+		return fmt.Errorf("the path %q is rooted or ends in a slash", path)
+	case strings.ContainsFunc(path, func(r rune) bool { return r < 0x20 || r == 0x7f }):
+		return errors.New("the path holds a character this server does not store")
+	}
+	for segment := range strings.SplitSeq(path, "/") {
+		switch segment {
+		case "":
+			return fmt.Errorf("the path %q has an empty segment", path)
+		case ".", "..":
+			return fmt.Errorf("the path %q names a segment that is not a name", path)
+		}
+	}
+	return nil
 }

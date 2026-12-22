@@ -12,6 +12,7 @@ import (
 
 	"latere.ai/x/arca/authorizer"
 	"latere.ai/x/arca/internal/api"
+	"latere.ai/x/arca/internal/auth"
 	"latere.ai/x/arca/internal/files"
 )
 
@@ -34,9 +35,9 @@ type erased struct {
 // <issuer>|<sub>, of printable characters and a bounded length.
 func subjectOf(raw string) error {
 	switch {
-	case raw == OwnerAlias:
+	case raw == auth.Me:
 		return api.Refuse(api.CodeInvalidField,
-			"a deletion names the space by its subject, and the alias %s is not accepted", OwnerAlias).About("owner")
+			"a deletion names the space by its subject, and the alias %s is not accepted", auth.Me).About("owner")
 	case len(raw) > files.MaxSubject:
 		return api.Refuse(api.CodeInvalidField,
 			"the owner is %d bytes and a subject is at most %d", len(raw), files.MaxSubject).About("owner")
