@@ -173,8 +173,8 @@ func (s *Service) mint(ctx context.Context, g store.Grant) (store.Grant, error) 
 // them. It runs after a create that was taken back as well: the bucket may
 // have done what it did not answer for, and pass 11 of the reconciler puts
 // the ACL on for a row it finds marked. A row that cannot be read takes it
-// off too, which grants less than the link and never more. A bucket that refuses is logged by stamp. A client
-// that left does not end the check.
+// off too, which grants less than the link and never more. A bucket that
+// refuses is logged by stamp. A client that left does not end the check.
 func (s *Service) recheck(ctx context.Context, object store.File) {
 	if object.ObjectID == "" {
 		return
