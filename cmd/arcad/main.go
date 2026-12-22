@@ -173,6 +173,7 @@ func reaperOptions(cfg config.Config, db *store.DB, bucket blob.Store, dryRun bo
 		Bucket:         bucket,
 		Prefix:         cfg.BucketPrefix,
 		TrashRetention: cfg.TrashRetention,
+		PruneVersions:  cfg.PruneVersions,
 		DryRun:         dryRun,
 		Sessions:       sessions,
 		Grants:         grants,

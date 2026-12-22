@@ -426,6 +426,13 @@ days, whichever trims first, applied by
 [[010-events-and-reaper]]. Both are constants, not configuration:
 they bound a cost the operator did not ask for, and an installation that
 wants a different bound is asking for a feature, not a variable.
+**Amended 2026-12-22:** the rule is built as pass 12 of
+[[010-events-and-reaper]] and is off by default. `ARCA_PRUNE_VERSIONS` turns
+it on. Until then a version is kept until it or its file is deleted for good,
+and each run counts what the rule would delete. The newest are the highest
+`version_no`, and the 30 days count from `superseded_at`. The rule covers a
+path in the trash too, and a path whose versions have all gone numbers its
+next one from 1.
 Versions count towards the space's usage ([[010-events-and-reaper]]).
 A write whose answer carries `limits.versions: false` keeps no version of
 what it replaces ([[028-one-tree]]).

@@ -411,9 +411,11 @@ serves.
 The reconciler removes bytes the database no longer names, reports rows
 whose bytes are missing, aborts expired upload sessions, purges trash past
 its retention, removes grants that expired that long ago, prunes stars
-whose file is gone and events older than 30 days, corrects the usage
-counters, and settles the public marks of older content. Those are its nine
-passes. It runs inside `arcad serve` every `ARCA_REAP_INTERVAL`, which is
+whose file is gone and events older than 30 days, counts the versions
+[a limit](#limiting-old-versions) would delete, or deletes them where you
+turned it on, corrects the usage counters, and settles the public marks of
+older content. Those are its ten passes. It runs inside `arcad serve` every
+`ARCA_REAP_INTERVAL`, which is
 what a small installation wants. Every pass is safe to run on several
 replicas at once.
 
@@ -439,3 +441,47 @@ the work is done. A public file in the trash keeps its place in the queue
 until it is restored or purged. From a release before v0.14.2, upgrade to
 v0.14.2 first: what an older replica writes after the migration is not in
 the queue.
+
+## Limiting old versions
+
+Overwriting a file keeps what it replaced as a version, and a space is
+charged for it until the version or its file is deleted for good.
+`ARCA_PRUNE_VERSIONS=true` limits that. The reconciler then keeps, for each
+path, the 10 newest versions and none that was replaced more than 30 days
+ago, and deletes every other one:
+
+- the version leaves the path's list, and a read or a restore of it answers
+  `404 not_found`;
+- its bytes leave the bucket, unless a file or another version holds them too;
+- the space's usage falls by its size.
+
+The current content of a file is never deleted by it. A path in the trash is
+held to the same limit.
+
+**This cannot be undone.** A deleted version does not go to the trash.
+Setting the variable back to `false` stops the deleting and brings nothing
+back, and neither does a database backup, because the bytes are gone from
+the bucket.
+
+The limit is off by default, and while it is off the reconciler only counts.
+The line that ends each run carries `version_pruned_found`, the number of
+versions outside the limit, and the same number as `version_pruned_deferred`,
+because they were left. That is what turning the limit on would delete. The
+metric `arca_reaper_findings_total{kind="version_pruned"}` grows by those
+numbers on every run, so read its increase over one interval and not its
+total.
+
+To turn it on:
+
+1. Read `version_pruned_found`, and tell the people who use the installation
+   what will go and when.
+2. Set `ARCA_PRUNE_VERSIONS=true` on the process that runs the reconciler:
+   `arcad`, or `arcad-reaper` where you moved it there. A process that does
+   not run the reconciler ignores it.
+3. Follow `version_pruned_repaired`, what a run deleted, and
+   `version_pruned_deferred`, what is left for the next.
+
+A run deletes at most 1,000 versions, the ones replaced longest ago first,
+so with the default interval of five minutes a backlog shrinks by up to
+288,000 a day. A space that lost versions gets one `reap` event for the run,
+with their number under `version_pruned`.

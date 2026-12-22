@@ -851,6 +851,18 @@ func TestTheReconcilerIsNotStartedOnAConfigurationItCannotRun(t *testing.T) {
 	}
 }
 
+func TestOldVersionsAreDeletedOnlyWhereTheConfigurationSaysSo(t *testing.T) {
+	for value, want := range map[string]bool{"": false, "false": false, "true": true} {
+		cfg, err := config.Load(stores(t, map[string]string{"ARCA_PRUNE_VERSIONS": value}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := reaperOptions(cfg, nil, nil, false, nil, nil, nil).PruneVersions; got != want {
+			t.Errorf("ARCA_PRUNE_VERSIONS=%q gives the reconciler %v", value, got)
+		}
+	}
+}
+
 func TestOneSequenceReportsWhatItFound(t *testing.T) {
 	var f reaper.Findings
 	f.Add(reaper.KindUsageCorrected, reaper.Repaired, 2)

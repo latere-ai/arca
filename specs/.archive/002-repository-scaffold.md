@@ -6,7 +6,7 @@ depends_on: []
 affects: [cmd/arcad/, internal/config/, internal/version/, Makefile, .lateregate.yaml, Dockerfile, .github/workflows/, .githooks/, docs/]
 effort: small
 created: 2026-09-18
-updated: 2026-09-20
+updated: 2026-12-22
 author: changkun
 ---
 
@@ -135,6 +135,7 @@ operator fixes a deployment in one round. A blank value is unset.
 | `ARCA_ADMIN_SUBJECTS` | unset | the subjects the owner policy treats as administrators, comma separated | 006 |
 | `ARCA_REAP_INTERVAL` | `5m` | how often the reconciler runs | 010 |
 | `ARCA_TRASH_RETENTION` | `720h` | how long a trashed object is restorable | 005 |
+| `ARCA_PRUNE_VERSIONS` | `false` | whether the reconciler deletes the versions the rule of 005 does not keep | 005 |
 | `ARCA_OTEL_EXPORTER_OTLP_ENDPOINT` | the standard `OTEL_EXPORTER_OTLP_ENDPOINT`, then unset | where traces, logs and metrics go; unset exports nothing | 018 |
 | `ARCA_REQUESTS_PER_MINUTE` | `600` | the token bucket per subject after authentication; `0` disables it | 015 |
 | `ARCA_UNAUTHENTICATED_REQUESTS_PER_MINUTE` | `60` | the token bucket per client address before authentication, which bounds bad tokens and link token guessing | 015 |

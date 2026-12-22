@@ -38,6 +38,9 @@ type world struct {
 	claimed []object.ID
 	// lapsed is every path whose last public link has expired.
 	lapsed []string
+	// whenHeld runs once a pass holds a path's file row, which is where a case
+	// lands what committed just before.
+	whenHeld func(path string)
 	// ungranted is every path whose grants were removed.
 	ungranted []string
 
@@ -58,6 +61,10 @@ type fileRow struct {
 	size        int64
 	deleted     *time.Time
 	public      bool
+	// no and superseded are a version's: its number, and when it stopped
+	// being current. Nil is a moment ago.
+	no         int
+	superseded *time.Time
 }
 
 type starRow struct{ owner, path string }
@@ -105,6 +112,11 @@ func (w *world) Exec(_ context.Context, sql string, args ...any) (pgconn.Command
 	case strings.Contains(sql, "DELETE FROM shares"):
 		w.ungranted = append(w.ungranted, args[1].(string))
 		return pgconn.NewCommandTag("DELETE 1"), nil
+	case strings.Contains(sql, "SELECT FROM files WHERE owner = $1 AND path = $2 FOR UPDATE"):
+		if w.whenHeld != nil {
+			w.whenHeld(args[1].(string))
+		}
+		return pgconn.NewCommandTag("SELECT 1"), nil
 	case strings.Contains(sql, "SELECT FROM file_versions WHERE object_id"):
 		n := 0
 		for _, v := range w.versions {
@@ -151,6 +163,8 @@ func (w *world) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
 		return row{values: []any{w.referenced(id)}}
 	case strings.Contains(sql, "count(*) FROM files WHERE deleted_at"):
 		return row{values: []any{len(w.trashed(args[0].(time.Time)))}}
+	case strings.Contains(sql, "count(*) FROM (") && strings.Contains(sql, "file_versions"):
+		return row{values: []any{len(w.surplus(args[0].(int), args[1].(time.Time)))}}
 	case strings.Contains(sql, "count(*) FROM unsettled_marks"):
 		return row{values: []any{len(w.unsettled)}}
 	case strings.Contains(sql, "FROM unsettled_marks WHERE object = $1 FOR UPDATE SKIP LOCKED"):
@@ -187,6 +201,31 @@ func (w *world) Query(_ context.Context, sql string, args ...any) (pgx.Rows, err
 		return nil, err
 	}
 	switch {
+	case strings.Contains(sql, "ORDER BY v.superseded_at"):
+		out := &rows{}
+		over := w.surplus(args[0].(int), args[1].(time.Time))
+		slices.SortStableFunc(over, func(a, b fileRow) int { return a.since().Compare(b.since()) })
+		for _, v := range over[:min(len(over), args[2].(int))] {
+			out.add(string(v.id), v.owner, v.path)
+		}
+		return out, nil
+	case strings.Contains(sql, "DELETE FROM file_versions d USING"):
+		out := &rows{}
+		for _, v := range w.surplus(args[0].(int), args[1].(time.Time)) {
+			if v.owner == args[2].(string) && v.path == args[3].(string) && slices.Contains(args[4].([]string), string(v.id)) {
+				out.add(v.id, v.size)
+				w.versions = slices.DeleteFunc(w.versions, func(x fileRow) bool { return x == v })
+			}
+		}
+		return out, nil
+	case strings.Contains(sql, "unnest($1::uuid[])"):
+		out := &rows{}
+		for _, id := range args[0].([]string) {
+			if !w.referenced(object.ID(id)) {
+				out.add(object.ID(id))
+			}
+		}
+		return out, nil
 	case strings.Contains(sql, "SELECT object FROM unsettled_marks"):
 		out := &rows{}
 		for _, id := range w.unsettled[:min(len(w.unsettled), args[0].(int))] {
@@ -241,6 +280,32 @@ func (w *world) Query(_ context.Context, sql string, args ...any) (pgx.Rows, err
 		return out, nil
 	}
 	return nil, fmt.Errorf("the world has no answer for %q", sql)
+}
+
+// since is when a version stopped being current.
+func (f fileRow) since() time.Time {
+	if f.superseded == nil {
+		return aMoment
+	}
+	return *f.superseded
+}
+
+// surplus answers the versions past the newest kept of their path, and the
+// ones superseded before the cutoff.
+func (w *world) surplus(kept int, cutoff time.Time) []fileRow {
+	var out []fileRow
+	for _, v := range w.versions {
+		newer := 0
+		for _, x := range w.versions {
+			if x.owner == v.owner && x.path == v.path && x.no > v.no {
+				newer++
+			}
+		}
+		if newer >= kept || v.since().Before(cutoff) {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 // referenced is the union internal/store asks over.

@@ -68,8 +68,9 @@ const (
 	KindEventPruned Kind = "event_pruned"
 	// KindStarPruned is a star whose target no longer exists (pass 8).
 	KindStarPruned Kind = "star_pruned"
-	// KindVersionPruned is a superseded content removed by the retention
-	// spec 005 owns.
+	// KindVersionPruned is a superseded content the rule of spec 005 does
+	// not keep (pass 12). Where the installation has not turned the rule on,
+	// it is found and deferred.
 	KindVersionPruned Kind = "version_pruned"
 	// KindUploadAborted is an upload session idle past its ttl (pass 4).
 	KindUploadAborted Kind = "upload_aborted"
@@ -195,7 +196,7 @@ type Metrics interface {
 
 // Pass is a reconciliation pass over a table another package owns.
 //
-// Two of spec 010's nine passes read tables another package owns: the
+// Two of spec 010's ten passes read tables another package owns: the
 // upload sessions of spec 007 and the grants of spec 008. Each arrives as an
 // implementation of this interface, built by the package that owns its
 // table and given to the reconciler here; a pass the reconciler was not
@@ -251,6 +252,9 @@ type Options struct {
 	// TrashRetention is ARCA_TRASH_RETENTION, how long a trashed object
 	// stays restorable.
 	TrashRetention time.Duration
+	// PruneVersions is ARCA_PRUNE_VERSIONS, whether pass 12 deletes the
+	// superseded contents spec 005's rule does not keep. False counts them.
+	PruneVersions bool
 	// DryRun reports every finding and changes nothing in either store.
 	DryRun bool
 	// Metrics is spec 018's seam. Nil records nothing.
@@ -270,6 +274,7 @@ type Reconciler struct {
 	opts     Options
 	log      events.Log
 	ledger   events.Ledger
+	files    store.Files
 	versions store.Versions
 	shares   store.Shares
 }
@@ -291,7 +296,8 @@ func New(o Options) (*Reconciler, error) {
 		o.Log = slog.Default()
 	}
 	return &Reconciler{
-		opts: o, log: events.NewLog(), ledger: events.NewLedger(), versions: store.NewVersions(), shares: store.NewShares(),
+		opts: o, log: events.NewLog(), ledger: events.NewLedger(),
+		files: store.NewFiles(), versions: store.NewVersions(), shares: store.NewShares(),
 	}, nil
 }
 
@@ -307,9 +313,9 @@ func (r *Reconciler) Loop(ctx context.Context, interval time.Duration) {
 	})
 }
 
-// Run executes the passes once, in the order spec 010 numbers them, and
+// Run executes the passes once, in the order of spec 010's table, and
 // answers what they found. The numbers are spec 010's and are not reused:
-// passes 3 and 6 were retired by spec 028, so nine run.
+// passes 3 and 6 were retired by spec 028, so ten run.
 //
 // Every pass runs. A pass that fails is collected and the run is reported as
 // a failure, because the passes are independent and a bucket that is down
@@ -360,6 +366,7 @@ func (r *Reconciler) passes() []pass {
 		{7, "grant hygiene", r.sweep(r.opts.Grants, KindShareExpired)},
 		{8, "stale stars", r.pruneStars},
 		{9, "log retention", r.pruneLog},
+		{12, "old versions", r.pruneVersions},
 		{10, "ledger reconciliation", r.reconcileLedger},
 		{11, "public marks", r.settleMarks},
 	}

@@ -6,6 +6,16 @@ refused before it is pushed.
 
 ## Unreleased
 
+### Added
+
+- **An installation can limit how many old versions it keeps.** With
+  `ARCA_PRUNE_VERSIONS=true` the reconciler keeps the 10 newest versions of
+  each path and none replaced more than 30 days ago. It deletes the others for
+  good and gives their bytes back to the space. The setting is off by default,
+  and until you turn it on nothing is deleted: each run only counts what the
+  limit would delete. [Limiting old
+  versions](docs/operations.md#limiting-old-versions) says what to read first.
+
 ### Fixed
 
 - **A version deleted while it is being read answers `404`.** The read had

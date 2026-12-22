@@ -263,7 +263,8 @@ the newest ones with `?recent=1`.
 `Content-Length`. A body above the inline size is refused with
 `413 object_too_large`; send it through an [upload](#uploads) instead.
 Overwriting a path keeps the previous content as a version, which costs one
-database row and no copy of the bytes. When the authorizer's answer carries
+database row and no copy of the bytes. An installation can limit how many old
+versions it keeps and for how long. When the authorizer's answer carries
 `limits.versions: false`, the write keeps none: the content it replaces is
 dropped, and the space is charged the difference in size.
 

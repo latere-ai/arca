@@ -439,6 +439,7 @@ what each failure leaves behind.
 | 7 | grant hygiene | a grant expired long ago; an object whose last public grant expired | clears the object's public mark and ACL, the bucket first, then deletes a grant expired long ago once nothing it marked is still public ([008-shares-and-links](.archive/008-shares-and-links.md)) |
 | 8 | stale stars | a star whose path has no live `files` row | deletes it ([005-files](.archive/005-files.md)) |
 | 9 | log retention | an event older than thirty days | deletes it |
+| 12 | old versions | a version past the newest ten of its path, or superseded more than thirty days ago ([005-files](.archive/005-files.md)) | with `ARCA_PRUNE_VERSIONS` on, deletes the row, then the key; off, which is the default, counts it and leaves it |
 | 10 | ledger reconciliation | a `space_usage` row that differs from the sum over the rows that hold the bytes | corrects the row and reports the difference |
 | 11 | public marks | an object queued in `unsettled_marks`, whose public mark in the bucket was written before a write moved it with the path | puts the ACL on when a live, public path names the object and takes it off otherwise, then takes the object out of the queue ([008-shares-and-links](.archive/008-shares-and-links.md)) |
 
@@ -465,6 +466,27 @@ Deletes are batched through `DeleteMany` ([003-object-store](.archive/003-object
 large subtree costs a number of calls proportional to the keys over a
 thousand. Each applies its delta to the ledger in the transaction that
 removes the rows, so pass 10 has nothing to correct after a healthy run.
+
+Pass 12 applies the version rule of [005-files](.archive/005-files.md), and
+deletes nothing until an operator sets `ARCA_PRUNE_VERSIONS`, because
+nothing brings a version back. Off, it reports what is outside the rule as
+`found` and the same number as `deferred`, so the run's line says what
+turning it on would delete. On, `repaired` is what the run deleted and
+`deferred` what it left for the next: a run takes at most a thousand
+versions, the ones superseded longest ago first.
+
+Each path is one transaction, and no transaction holds two. It holds the
+path's `files` row, as every write of the path does, and then reads the
+rule again over the rows the run chose, so a write, a restore or a delete
+of the path waits for the pass or the pass for it. A version a restore made
+current is out of the history by then, and one that is among the newest ten
+again stays. The usage falls in the same transaction by what the statement
+deleted. The rule is the path's: it holds for a path in the trash, and for a
+history whose file is gone. The bytes go after the commits, and only those
+no row names any more. A bucket that refuses leaves them to pass 1.
+
+The table is in the order the passes run. A number is never given twice, so
+pass 12 stands before pass 10.
 
 Pass 10 runs after every pass that moves bytes, because a
 reconciliation over a moving ledger corrects numbers that were about to
@@ -598,12 +620,26 @@ restore, which read this spec's numbers but are their own surface
 | 19 | `-dry-run` changes nothing in either store, and reports the same findings for every pass. The exception this row named, pass 3, is retired | `TestDryRunReportsWhatARunWouldChange` in `internal/reaper`, one fixture run dry and live with the found counts held equal |
 | 20 | `ARCA_REAP_INTERVAL` of `0` leaves `serve` with no reaper loop, and `arcad reap -once` runs one sequence and exits 0 | `cmd/arcad` test |
 | 21 | Every queued object ends public when a live, public path names it and private otherwise, whatever write, restore or link lands while it is settled; a refused bucket call keeps it queued, and a run after the last finds nothing | store-tier tests against Postgres |
+| 22 | With `ARCA_PRUNE_VERSIONS` on, a path keeps its ten newest versions and none superseded more than thirty days ago, whatever write, restore or delete of the path lands meanwhile; usage falls by what went, and an object a row still names keeps its bytes. Off, the same versions are counted and both stores stay as they are | store-tier tests against Postgres |
 
 
 ## Outcome
 
+**Amended 2026-12-22.** Pass 12 joined the table with the setting
+`ARCA_PRUNE_VERSIONS`, off by default, so the reconciler runs ten passes and
+the finding `version_pruned` has a pass that reports it. Criterion 22 is
+proved in `internal/reaper` by `TestStoreTheNewestTenVersionsAreKept`,
+`TestStoreAVersionIsKeptThirtyDays`,
+`TestStoreBothHalvesOfTheRuleTogether`,
+`TestStoreBytesALiveFileNamesOutliveTheirVersion`,
+`TestStoreTheLimitDeletesNothingWhileItIsOff`,
+`TestStoreTheRunWaitsForARestore`, `TestStoreARestoreWaitsForTheRun`,
+`TestStoreTheRunWaitsForADeleteOfAVersion`,
+`TestStoreTwoRunsPruneAVersionOnce` and
+`TestStoreARunTakesTheVersionsSupersededLongestAgo`.
+
 **Amended 2026-12-22.** Pass 11 and its finding `unsettled_mark` joined the
-table, with migration `0007_unsettled_marks.up.sql`, so the reconciler runs
+table, with migration `0007_unsettled_marks.up.sql`, which made
 nine passes. Criterion 21 is proved by `TestStoreTheQueueSettlesEveryMark`,
 `TestStoreAnObjectInTheTrashWaitsForItsPath`,
 `TestStoreALinkWaitsForTheObjectBeingSettled`,

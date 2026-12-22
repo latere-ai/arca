@@ -90,6 +90,7 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 		"ARCA_INLINE_BYTES":                        "8388608",
 		"ARCA_REAP_INTERVAL":                       "90s",
 		"ARCA_TRASH_RETENTION":                     "168h",
+		"ARCA_PRUNE_VERSIONS":                      "true",
 		"ARCA_OTEL_EXPORTER_OTLP_ENDPOINT":         "https://collector.example:4318",
 	}))
 	if err != nil {
@@ -117,7 +118,7 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 		RequestsPerMinute: 1200, UnauthenticatedRequestsPerMinute: 0,
 		TrustedProxies: []netip.Prefix{netip.MustParsePrefix("10.150.0.0/16"), netip.MustParsePrefix("fd00::/8")},
 		MaxUploadBytes: 1 << 30, InlineBytes: 8 << 20,
-		ReapInterval: 90 * time.Second, TrashRetention: 168 * time.Hour,
+		ReapInterval: 90 * time.Second, TrashRetention: 168 * time.Hour, PruneVersions: true,
 		OTelEndpoint: "https://collector.example:4318",
 	}
 	if !reflect.DeepEqual(c, want) {

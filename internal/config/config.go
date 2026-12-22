@@ -156,6 +156,10 @@ type Config struct {
 	// TrashRetention is how long a trashed object stays restorable (spec
 	// 005) before the reconciler purges it from both stores (spec 010).
 	TrashRetention time.Duration
+	// PruneVersions turns on the limit of spec 005 on the earlier versions
+	// of a path. The reconciler deletes what is outside it (spec 010), which
+	// nothing undoes, so it is off until an operator says otherwise.
+	PruneVersions bool
 	// OTelEndpoint is where traces, logs and metrics go (spec 018). Empty
 	// exports nothing: spans are created and discarded, and /metrics still
 	// serves, so a self-hoster with no collector loses no local signal.
@@ -341,6 +345,7 @@ func Load(getenv Getenv) (Config, error) {
 	}
 	c.ReapInterval = duration(getenv("ARCA_REAP_INTERVAL"), DefaultReapInterval, "ARCA_REAP_INTERVAL", true, note)
 	c.TrashRetention = duration(getenv("ARCA_TRASH_RETENTION"), DefaultTrashRetention, "ARCA_TRASH_RETENTION", false, note)
+	c.PruneVersions = boolean(getenv("ARCA_PRUNE_VERSIONS"), "ARCA_PRUNE_VERSIONS", note)
 	if drift, err := api.ParseDrift(getenv("ARCA_TEST_DRIFT")); err != nil {
 		note("ARCA_TEST_DRIFT %s", err)
 	} else {

@@ -219,8 +219,8 @@ holds no list of such folders and reads no path for meaning.
   nothing out of an enumeration.
 
 A limit is a switch or a list, never a number of versions to keep or a
-retention of its own: `ARCA_TRASH_RETENTION` stays the installation's one
-window.
+retention of its own: how long the trash and old versions are kept is the
+installation's, in `ARCA_TRASH_RETENTION` and `ARCA_PRUNE_VERSIONS`.
 
 ### Leaving subtrees out of an enumeration
 

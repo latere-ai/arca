@@ -315,7 +315,7 @@ seams `cmd/arcad` binds:
 
 ## The reconciler
 
-`internal/reaper` runs nine passes in order. Every pass is idempotent and
+`internal/reaper` runs ten passes in order. Every pass is idempotent and
 conditional on the state it read, so several replicas may run it at once
 without a lease. A pass that fails does not stop the run; the run reports
 failure at the end.
@@ -329,14 +329,15 @@ failure at the end.
 | 7 | removes grants that expired longer ago than the same window, and takes the public mark off the object a public one of them named |
 | 8 | prunes stars whose file no longer exists at all |
 | 9 | prunes events older than 30 days |
+| 12 | counts the versions past the newest 10 of their path or superseded more than 30 days ago, and with `ARCA_PRUNE_VERSIONS` on deletes up to 1,000 of them, oldest first: one transaction per path that holds the file's row, with the ledger delta in it, then the keys no row names |
 | 10 | recomputes `space_usage` and corrects rows that disagree |
 | 11 | takes up to 500 objects off `unsettled_marks` and makes the public-read ACL of each say what the rows say, one transaction per object, with the row that names it held across the one bucket call |
 
-The numbers are the design record's. Passes 3 and 6 are retired, and
-their numbers are not reused.
+The numbers are the design record's, and the rows are in the order the
+passes run. Passes 3 and 6 are retired, and their numbers are not reused.
 
 `arcad serve` runs the passes every `ARCA_REAP_INTERVAL`, and `arcad reap`
-runs the same nine as a process of its own. `-dry-run` reports every
+runs the same ten as a process of its own. `-dry-run` reports every
 finding and changes nothing. Each finding is counted on
 `arca_reaper_findings_total{kind, action}`.
 

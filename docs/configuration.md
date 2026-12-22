@@ -92,6 +92,7 @@ behind, and expires what has a deadline. See
 |---|---|---|---|
 | `ARCA_REAP_INTERVAL` | no | `5m` | How often `arcad serve` runs the reconciler. `0` turns the in-process loop off, for an installation that runs `arcad reap` on its own. |
 | `ARCA_TRASH_RETENTION` | no | `720h` (30 days) | How long a trashed object stays restorable before it is purged. An expired grant is kept for the same window. Must be above zero. A delete made permanent, by the request or by an authorizer's answer, never enters the trash; see [writing an authorizer](authorizer.md#what-an-answer-may-limit). |
+| `ARCA_PRUNE_VERSIONS` | no | `false` | `true` lets the reconciler delete old versions: each path keeps its 10 newest, and none replaced more than 30 days ago. What it deletes cannot be brought back. While it is `false` the reconciler counts those versions and deletes none. Read [limiting old versions](operations.md#limiting-old-versions) before you turn it on. |
 
 ## Telemetry
 

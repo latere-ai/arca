@@ -595,7 +595,8 @@ func TestAPassThatFailsDoesNotStopTheRest(t *testing.T) {
 // skipped two counters in a fourth, so what it printed was not what a run
 // would do. A dry run reports the same findings and changes nothing.
 func TestDryRunReportsWhatARunWouldChange(t *testing.T) {
-	dry, wet := an(t, func(o *Options) { o.DryRun = true }), an(t, nil)
+	pruning := func(o *Options) { o.PruneVersions = true }
+	dry, wet := an(t, func(o *Options) { pruning(o); o.DryRun = true }), an(t, pruning)
 	for _, i := range []*installation{dry, wet} {
 		fixture(t, i)
 	}
@@ -609,19 +610,20 @@ func TestDryRunReportsWhatARunWouldChange(t *testing.T) {
 	}
 	if dryFindings.Total(KindTrashPurged) == 0 || dryFindings.Total(KindStarPruned) == 0 ||
 		dryFindings.Total(KindEventPruned) == 0 || dryFindings.Total(KindUsageCorrected) == 0 ||
-		dryFindings.Total(KindOrphanObject) == 0 || dryFindings.Total(KindUnsettledMark) == 0 {
+		dryFindings.Total(KindOrphanObject) == 0 || dryFindings.Total(KindUnsettledMark) == 0 ||
+		dryFindings.Total(KindVersionPruned) == 0 {
 		t.Fatalf("the dry run reported %v, and the fixture gives every pass something", dryFindings.Rows())
 	}
 
 	// And it changed nothing in either store.
-	if len(dry.world.files) != 2 || len(dry.world.stars) != 1 || len(dry.world.events) != 1 {
-		t.Fatalf("the dry run changed the database: %d files, %d stars, %d events",
-			len(dry.world.files), len(dry.world.stars), len(dry.world.events))
+	if len(dry.world.files) != 2 || len(dry.world.versions) != 1 || len(dry.world.stars) != 1 || len(dry.world.events) != 1 {
+		t.Fatalf("the dry run changed the database: %d files, %d versions, %d stars, %d events",
+			len(dry.world.files), len(dry.world.versions), len(dry.world.stars), len(dry.world.events))
 	}
 	if dry.world.usage[aSpace] != 4096 {
 		t.Fatalf("the dry run moved the ledger to %d", dry.world.usage[aSpace])
 	}
-	if len(dry.memory.Keys()) != 3 {
+	if len(dry.memory.Keys()) != 4 {
 		t.Fatalf("the dry run left %d keys in the bucket", len(dry.memory.Keys()))
 	}
 	if len(dry.world.unsettled) != 1 || dry.bucket.Calls(blob.MethodSetPublic) != 0 {
@@ -635,8 +637,9 @@ func TestDryRunReportsWhatARunWouldChange(t *testing.T) {
 
 // fixture gives every pass of a run something to find: a live row, a trashed
 // row past its retention, an orphan past its grace window, a star whose
-// target is gone, a log row past thirty days, a ledger that drifted, and an
-// object whose public mark is still to be settled.
+// target is gone, a log row past thirty days, a ledger that drifted, an
+// object whose public mark is still to be settled, and a version superseded
+// longer ago than one is kept.
 func fixture(t *testing.T, i *installation) {
 	t.Helper()
 	live, trashed, orphan := object.NewID(), object.NewID(), object.NewID()
@@ -654,12 +657,16 @@ func fixture(t *testing.T, i *installation) {
 		eventRow{id: 1, owner: aSpace, action: "put", created: aMoment.Add(-LogRetention - time.Hour)})
 	i.world.usage[aSpace] = 4096
 	i.world.unsettled = append(i.world.unsettled, live)
+	version, superseded := object.NewID(), aMoment.Add(-VersionRetention-time.Hour)
+	i.put(t, version)
+	i.world.versions = append(i.world.versions,
+		fileRow{owner: aSpace, path: "files/live.pdf", id: version, size: 9, no: 1, superseded: &superseded})
 }
 
 // Criterion 18 of spec 010 at the seam: every pass is idempotent, so a
 // second run over what the first left changes nothing.
 func TestARunTwiceLeavesWhatOneRunLeft(t *testing.T) {
-	i := an(t, nil)
+	i := an(t, func(o *Options) { o.PruneVersions = true })
 	fixture(t, i)
 
 	i.run(t)
@@ -670,7 +677,7 @@ func TestARunTwiceLeavesWhatOneRunLeft(t *testing.T) {
 	if len(i.memory.Keys()) != keys || len(i.world.files) != files || i.world.usage[aSpace] != usage {
 		t.Fatal("a further run changed what the runs before it left")
 	}
-	for _, kind := range []Kind{KindTrashPurged, KindOrphanObject, KindUsageCorrected, KindStarPruned, KindUnsettledMark} {
+	for _, kind := range []Kind{KindTrashPurged, KindOrphanObject, KindUsageCorrected, KindStarPruned, KindUnsettledMark, KindVersionPruned} {
 		if third.Total(kind) != 0 {
 			t.Fatalf("a settled installation reported %v", third.Rows())
 		}
@@ -823,7 +830,7 @@ func TestThePassesAreTheTableOfSpec010(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("the reconciler runs %v; spec 010's table names %v", got, want)
 	}
-	if len(got) != 9 || retired != 2 {
-		t.Errorf("the reconciler runs %d passes with %d retired; spec 010 has nine and retires two", len(got), retired)
+	if len(got) != 10 || retired != 2 {
+		t.Errorf("the reconciler runs %d passes with %d retired; spec 010 has ten and retires two", len(got), retired)
 	}
 }

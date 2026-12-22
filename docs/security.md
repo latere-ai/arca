@@ -57,7 +57,9 @@ and the interval, and [Running the reconciler on its
 own](operations.md#running-the-reconciler-on-its-own) states what each of
 its passes removes and the age of the events it keeps.
 
-Versions are kept until their file is deleted for good. A write, a
+Versions are kept until their file is deleted for good, or, on an
+installation that [limits old versions](operations.md#limiting-old-versions),
+until they are outside the limit. A write, a
 delete or a restore can be told by the authorizer to keep none, and a
 delete made permanent never enters the trash; both are in
 [What an answer may limit](authorizer.md#what-an-answer-may-limit), and
