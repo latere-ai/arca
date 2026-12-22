@@ -6,6 +6,8 @@ refused before it is pushed.
 
 ## Unreleased
 
+## v0.15.0 - 2026-12-22
+
 ### Added
 
 - **An installation can limit how many old versions it keeps.** With

@@ -33,7 +33,7 @@ resources:
 # release.stamp entry in .lateregate.yaml, so this line never lags a tag.
 images:
   - name: ghcr.io/latere-ai/arcad
-    newTag: v0.14.3
+    newTag: v0.15.0
 
 patches:
   - path: public-url.yaml
