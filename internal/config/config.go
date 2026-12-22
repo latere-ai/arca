@@ -72,8 +72,7 @@ type Getenv func(string) string
 
 // Config is the resolved configuration. Field names follow the variable
 // names in spec 002 without the ARCA_ prefix. arcad keeps no state on
-// local disk: the bucket and the database of later specs are the only
-// stores, and their variables join here with the specs that read them.
+// local disk: the bucket and the database are the only stores.
 type Config struct {
 	// PublicAddr is where the /v1 API and the public probes listen.
 	PublicAddr string

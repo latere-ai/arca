@@ -58,8 +58,7 @@ type Decider interface {
 
 // Ledger is the usage ledger and the event log of spec 010, as the write
 // paths of specs 005 and 007 need them. internal/events implements it and
-// the node binds it; until then the no-op below counts nothing and records
-// nothing, and every write is admitted.
+// the node binds it.
 //
 // Charge and Release take a querier because a delta is applied inside the
 // transaction that moves the bytes: the commit that records a file and the
@@ -83,14 +82,14 @@ type Ledger interface {
 
 // Usage is what a space holds: the bytes the ledger of spec 010 counts and
 // the live paths under them. It is the shape of the `space` object of a root
-// listing, and a build whose ledger counts nothing answers zeroes.
+// listing.
 type Usage struct {
 	Bytes int64
 	Files int64
 }
 
 // Event is one row of the log. Action is a member of spec 010's closed
-// vocabulary, and this package appends five of the nine: put, move, copy,
+// vocabulary, and this package appends five of the ten: put, move, copy,
 // delete, restore.
 type Event struct {
 	Owner  string

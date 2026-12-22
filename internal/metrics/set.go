@@ -257,8 +257,7 @@ func (s *Set) UploadPart(outcome string) {
 }
 
 // SessionsOpen binds the gauge of sessions started and not yet finished to
-// the count spec 007 keeps. Until that spec lands the gauge reads zero,
-// which is what an installation with no upload route holds.
+// the count spec 007 keeps.
 func (s *Set) SessionsOpen(open func() float64) { s.UploadSessionsOpen.Bind(open) }
 
 // Handler answers this set's exposition in the Prometheus text format. It is

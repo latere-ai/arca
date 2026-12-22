@@ -59,8 +59,8 @@ func main() {
 
 // run dispatches the subcommand and returns the process exit code, so
 // tests drive it without a subprocess: 0 on a clean stop, 1 on a start-up
-// or runtime failure, 2 on a usage error. serve is the only subcommand
-// today; spec 002 keeps the table.
+// or runtime failure, 2 on a usage error. A call that names none serves;
+// spec 002 keeps the table.
 func run(ctx context.Context, args []string, getenv config.Getenv, stdout, stderr io.Writer) int {
 	name, rest := subcommand(args)
 	switch name {
@@ -404,8 +404,8 @@ func subcommand(args []string) (string, []string) {
 	return "", args
 }
 
-// serve is the node: the two listeners and the probes of spec 002. The
-// stores, the API, and the workers of later specs mount here.
+// serve is the node: the two listeners and the probes of spec 002, the
+// stores, the API, and the reconciler where a replica runs one.
 func serve(ctx context.Context, args []string, getenv config.Getenv, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("arcad serve", flag.ContinueOnError)
 	fs.SetOutput(stderr)

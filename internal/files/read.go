@@ -22,7 +22,7 @@ import (
 	"latere.ai/x/arca/object"
 )
 
-// The three parameters that shape a read without changing what it names
+// The two parameters that shape a read without changing what it names
 // (spec 013). Any value but 0 and 1 is a field with a value it cannot take.
 const (
 	paramInline   = "inline"

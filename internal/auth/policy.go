@@ -92,13 +92,11 @@ func Admits(held, need Permission) bool { return rung(held) >= rung(need) }
 // live permission subject holds on a prefix of path in owner's space.
 // [PermissionNone] is no grant at all.
 //
-// It is an interface because the grants table is spec 008's and arrives with
-// it; until then the owner policy runs with none, which is the answer for an
-// installation that has issued no grant. The owner policy is the one place
-// this core reads its own state to decide, and that is deliberate: a grant is
-// a resource of the core, not a claim about a person, and a platform that
-// wants grants decided elsewhere configures an authorizer and this policy is
-// not consulted.
+// It is an interface because the grants table is spec 008's, whose package
+// implements it. The owner policy is the one place this core reads its own
+// state to decide, and that is deliberate: a grant is a resource of the core,
+// not a claim about a person, and a platform that wants grants decided
+// elsewhere configures an authorizer and this policy is not consulted.
 type GrantLookup interface {
 	Permission(ctx context.Context, owner, subject, path string) (Permission, error)
 	// Holders answers, in one read, every subject holding a live subject

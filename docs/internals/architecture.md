@@ -298,7 +298,7 @@ the answer and in the event leave it out.
 seams `cmd/arcad` binds:
 
 - **The log.** One row per change, with an action from a closed
-  vocabulary of nine; an append with an unknown action is refused. Grant
+  vocabulary of ten; an append with an unknown action is refused. Grant
   mutations append inside their own transaction, so the change and its
   event commit together. File mutations append after their commit, best
   effort, and a failed append is logged rather than returned. A folder
@@ -324,7 +324,7 @@ failure at the end.
 | 2 | reports rows whose key the bucket does not hold (`missing_bytes`); deletes nothing |
 | 4 | aborts upload sessions past their expiry |
 | 5 | purges trash past `ARCA_TRASH_RETENTION` with the versions of each purged path and the grants and links on it, rows then keys, with the ledger delta in the same transaction |
-| 7 | removes grants that expired longer ago than the same window |
+| 7 | removes grants that expired longer ago than the same window, and takes the public mark off the object a public one of them named |
 | 8 | prunes stars whose file no longer exists at all |
 | 9 | prunes events older than 30 days |
 | 10 | recomputes `space_usage` and corrects rows that disagree |

@@ -203,9 +203,6 @@ func (ledger) Usage(ctx context.Context, q store.Querier, owner string) (Usage, 
 // that lower number over the live charge: open a session, wait one reap
 // interval, and the charge is gone. Repeat it and a space's usage never
 // reflects what its sessions hold.
-//
-// This statement was written when spec 007's table did not exist yet and
-// said so. It exists.
 func (ledger) Recompute(ctx context.Context, q store.Querier, owner string) (int64, error) {
 	var bytes int64
 	err := q.QueryRow(ctx, `

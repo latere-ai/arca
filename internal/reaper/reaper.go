@@ -187,7 +187,7 @@ type Metrics interface {
 	Run(ok bool, took time.Duration)
 }
 
-// Pass is a reconciliation pass over a table a later spec creates.
+// Pass is a reconciliation pass over a table another package owns.
 //
 // Two of spec 010's eight passes read tables another package owns: the
 // upload sessions of spec 007 and the grants of spec 008. Each arrives as an
