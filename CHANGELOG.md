@@ -6,6 +6,8 @@ refused before it is pushed.
 
 ## Unreleased
 
+## v0.14.3 - 2026-12-22
+
 ### Fixed
 
 - **The public mark of older content is settled with its link.** Since v0.14.2
