@@ -321,9 +321,7 @@ func (r *Reconciler) Run(ctx context.Context) (Findings, error) {
 			errs = append(errs, fmt.Errorf("%s: %w", p.name, err))
 		}
 	}
-	if err := r.noteRuns(ctx, q, changed); err != nil {
-		errs = append(errs, err)
-	}
+	r.noteRuns(ctx, q, changed)
 
 	err := errors.Join(errs...)
 	r.record(f, err == nil, r.opts.Now().Sub(started))
@@ -387,10 +385,11 @@ func (s spaces) touch(owner string, kind Kind, n int) {
 }
 
 // noteRuns appends one reap event per space the run changed. A dry run
-// changes nothing, so it appends nothing.
-func (r *Reconciler) noteRuns(ctx context.Context, q store.Querier, changed spaces) error {
+// changes nothing, so it appends nothing. An event that cannot be appended is
+// logged by Note and does not fail the run.
+func (r *Reconciler) noteRuns(ctx context.Context, q store.Querier, changed spaces) {
 	if r.opts.DryRun {
-		return nil
+		return
 	}
 	for _, owner := range slices.Sorted(maps.Keys(changed)) {
 		detail := make(map[string]any, len(changed[owner]))
@@ -399,7 +398,6 @@ func (r *Reconciler) noteRuns(ctx context.Context, q store.Querier, changed spac
 		}
 		r.log.Note(ctx, q, events.Event{Owner: owner, Action: events.ActionReap, Detail: detail})
 	}
-	return nil
 }
 
 // sweep answers the pass runner for one of the two seams. A seam the
