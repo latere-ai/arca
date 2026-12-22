@@ -30,7 +30,7 @@ func (s *benchSink) Write(p []byte) (int, error) { s.n += len(p); return len(p),
 // rendered as the surface renders it and the page goes out as one Listing,
 // the way list answers.
 func BenchmarkJSONListingEncode(b *testing.B) {
-	svc := New(Options{Config: config.Config{PublicCDNURL: "https://cdn.example", BucketPrefix: "arca/"}})
+	svc := built(b, Options{Config: config.Config{PublicCDNURL: "https://cdn.example", BucketPrefix: "arca/"}})
 	updated := time.Date(2026, 9, 18, 10, 2, 11, 0, time.UTC)
 	for _, c := range []struct {
 		name string

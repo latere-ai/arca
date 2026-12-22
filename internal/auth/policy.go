@@ -118,8 +118,6 @@ type GrantLookup interface {
 // nothing, so what reaches here is a link the request already found; this
 // confirms it is still live and still covers what is being read, which is
 // what lets an operator turn public reading off by denying link.read.
-//
-// Like [GrantLookup] it arrives with spec 008.
 type LinkResolver interface {
 	Live(ctx context.Context, id, owner, path string) (bool, error)
 }
@@ -137,9 +135,11 @@ type LinkResolver interface {
 type OwnerPolicy struct {
 	// Admins are the rendered subjects of ARCA_ADMIN_SUBJECTS.
 	Admins []string
-	// Grants is the grants table, nil until spec 008 lands one.
+	// Grants is the grants table. A policy with none holds no grant, so that
+	// step allows nobody.
 	Grants GrantLookup
-	// Links is the public link table, nil until spec 008 lands one.
+	// Links is the public link table. A policy with none knows no link, so
+	// that step allows nobody.
 	Links LinkResolver
 }
 

@@ -413,7 +413,10 @@ func TestAStoreThatAnswersNothingIsAnOutageAndNeverAVerdict(t *testing.T) {
 // TestTheDefaultsOfABuildWithNoQuerySetsBound: the node binds the ones over
 // Postgres, and a session surface built with none still builds.
 func TestTheDefaultsOfABuildWithNoQuerySetsBound(t *testing.T) {
-	s := New(Options{DB: newMemory()})
+	if _, err := New(Options{DB: newMemory()}); err == nil {
+		t.Error("a session surface built with no ledger")
+	}
+	s := built(t, Options{DB: newMemory()})
 	if s.sessions == nil || s.now == nil || s.content == nil {
 		t.Fatal("a session surface built with no query sets bound none")
 	}

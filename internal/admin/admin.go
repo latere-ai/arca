@@ -73,9 +73,7 @@ type Restored struct {
 //
 // It is a seam because what it undoes belongs to that spec: the trashed row
 // is its own, and the restore touches the database only, per invariant 1 of
-// spec 001. An installation whose build binds none registers the route at
-// its right place and answers not_implemented, which is what spec 013
-// reserves that code for.
+// spec 001.
 type Restorer interface {
 	// Restore returns the object the id names to the space. An id that
 	// names nothing still restorable is [ErrNotRestorable].
@@ -113,7 +111,7 @@ type Erased struct {
 
 // Eraser deletes everything one space holds (spec 032). It is a seam for the
 // reason [Restorer] is: the tables are other specs', and the bytes belong to
-// the bucket. An installation whose build binds none answers not_implemented.
+// the bucket.
 type Eraser interface {
 	// Erase removes the space and answers what it removed. It is idempotent:
 	// a space that holds nothing answers zero counts and no error. A failure
@@ -121,27 +119,14 @@ type Eraser interface {
 	Erase(ctx context.Context, owner string) (Erased, error)
 }
 
-// Links counts the token grants of spec 008 a space still holds, which is
-// the one counter of the overview that is not in this build's schema: the
-// grants and the links share one table, and that table arrives with that
-// spec.
-//
-// A build that binds none counts none, and none is the true count: the three
-// link routes of spec 013 answer not_implemented until that spec lands, so
-// an installation on this build has issued no link to count.
+// Links counts the token grants of spec 008 a space still holds. It is a
+// seam because the grants and the links share one table, which is that
+// spec's.
 type Links interface {
 	// Counts answers the live link count of each space named, leaving out a
 	// space that holds none. It takes the page's owners together rather than
 	// one space at a time, so a page of a hundred spaces is one query.
 	Counts(ctx context.Context, q store.Querier, owners []string) (map[string]int64, error)
-}
-
-// noLinks is the counter of a build that has bound none.
-type noLinks struct{}
-
-// Counts answers no link for any space.
-func (noLinks) Counts(context.Context, store.Querier, []string) (map[string]int64, error) {
-	return nil, nil
 }
 
 // Options is what the node hands this package.
@@ -154,11 +139,11 @@ type Options struct {
 	Spaces store.Admin
 	// Authorizer is the seam every handler decides through.
 	Authorizer *auth.Authorizer
-	// Links is the token grant counter. Nil counts none.
+	// Links is the token grant counter.
 	Links Links
-	// Restorer is the restore across owners. Nil answers not_implemented.
+	// Restorer is the restore across owners.
 	Restorer Restorer
-	// Eraser is the deletion of a whole space. Nil answers not_implemented.
+	// Eraser is the deletion of a whole space.
 	Eraser Eraser
 }
 
@@ -176,9 +161,7 @@ type Service struct {
 // New builds the service. It refuses to build without a seam it would
 // otherwise reach through a nil pointer on the first request, because each
 // of those is wiring the node settles at start and a surface missing one
-// would answer 500 to a route that looks registered. The two seams a build
-// may legitimately lack are not among them: an unbound restorer answers
-// not_implemented and an unbound link counter counts none.
+// would answer 500 to a route that looks registered.
 func New(o Options) (*Service, error) {
 	for _, missing := range []struct {
 		absent bool
@@ -187,19 +170,18 @@ func New(o Options) (*Service, error) {
 		{o.Querier == nil, "no database"},
 		{o.Spaces == nil, "no overview query"},
 		{o.Authorizer == nil, "no authorizer, and every route asks before it acts"},
+		{o.Links == nil, "no link counter"},
+		{o.Restorer == nil, "no restore"},
+		{o.Eraser == nil, "no deletion of a space"},
 	} {
 		if missing.absent {
 			return nil, errors.New("admin: " + missing.what)
 		}
 	}
-	s := &Service{
+	return &Service{
 		querier: o.Querier, spaces: o.Spaces, authorizer: o.Authorizer,
 		links: o.Links, restorer: o.Restorer, eraser: o.Eraser,
-	}
-	if s.links == nil {
-		s.links = noLinks{}
-	}
-	return s, nil
+	}, nil
 }
 
 // space reads the space a request names: the subject in the path, or the

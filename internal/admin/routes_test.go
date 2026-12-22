@@ -255,6 +255,7 @@ func TestTheServiceRefusesToBuildWithoutASeamItWouldReachThrough(t *testing.T) {
 	h := newHarness(t)
 	full := Options{
 		Querier: fakeQuerier{}, Spaces: h.spaces, Authorizer: h.service.authorizer,
+		Links: h.links, Restorer: h.restorer, Eraser: &fakeEraser{},
 	}
 	for _, tc := range []struct {
 		name string
@@ -263,6 +264,9 @@ func TestTheServiceRefusesToBuildWithoutASeamItWouldReachThrough(t *testing.T) {
 		{name: "no database", drop: func(o *Options) { o.Querier = nil }},
 		{name: "no overview query", drop: func(o *Options) { o.Spaces = nil }},
 		{name: "no authorizer", drop: func(o *Options) { o.Authorizer = nil }},
+		{name: "no link counter", drop: func(o *Options) { o.Links = nil }},
+		{name: "no restore", drop: func(o *Options) { o.Restorer = nil }},
+		{name: "no deletion", drop: func(o *Options) { o.Eraser = nil }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			o := full
@@ -272,8 +276,7 @@ func TestTheServiceRefusesToBuildWithoutASeamItWouldReachThrough(t *testing.T) {
 			}
 		})
 	}
-	// The two seams a build may legitimately lack are not among them.
 	if _, err := New(full); err != nil {
-		t.Fatalf("a build with neither the restore nor the link count would not build: %v", err)
+		t.Fatalf("a build with every seam would not build: %v", err)
 	}
 }

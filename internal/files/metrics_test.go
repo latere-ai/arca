@@ -115,7 +115,7 @@ func TestAWriteTheLimitRefusedIsCountedOnce(t *testing.T) {
 // every call site is one line rather than a branch and a unit test that binds
 // no registry is unchanged by this spec.
 func TestASurfaceWithNoRecorderRecordsNothing(t *testing.T) {
-	s := New(Options{DB: newMemory()})
+	s := built(t, Options{DB: newMemory()})
 	if s.metrics == nil {
 		t.Fatal("a surface built with no recording surface bound none")
 	}

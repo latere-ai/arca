@@ -108,14 +108,6 @@ func TestAMalformedOwnerIsRefusedBeforeAnythingIsAsked(t *testing.T) {
 	}
 }
 
-func TestADeletionWithNoSeamBoundIsNotImplemented(t *testing.T) {
-	h := newHarness(t)
-	got := h.do(t, http.MethodDelete, erasePath("https://other.example|c1d0"), nil)
-	if got.code != http.StatusNotImplemented || got.errorCode(t) != "not_implemented" {
-		t.Fatalf("an unbound deletion answered %d: %s", got.code, got.body)
-	}
-}
-
 func TestAFailureOfTheSeamIsAServerErrorThatNamesNoStore(t *testing.T) {
 	h := newHarness(t, withEraser(&fakeEraser{err: errFault}))
 	got := h.do(t, http.MethodDelete, erasePath("https://other.example|c1d0"), nil)

@@ -54,20 +54,6 @@ func TestARestoreBringsBackWhatTheIdNames(t *testing.T) {
 	}
 }
 
-// TestARestoreWithNoSeamBoundIsNotImplemented: the row is registered at its
-// right place and answers the one code spec 013 reserves for a route whose
-// behavior has not landed.
-func TestARestoreWithNoSeamBoundIsNotImplemented(t *testing.T) {
-	h := newHarness(t)
-	got := h.do(t, http.MethodPost, restorePath("https://other.example|c1d0"), map[string]any{"id": "01J8R4A"})
-	if got.code != http.StatusNotImplemented {
-		t.Fatalf("an unbound restore answered %d: %s", got.code, got.body)
-	}
-	if code := got.errorCode(t); code != "not_implemented" {
-		t.Errorf("an unbound restore answered %q", code)
-	}
-}
-
 // TestAnIdPastTheWindowIsNotFoundAndNamesTheWindow: an administrator is not
 // left guessing between a typo and an expiry.
 func TestAnIdPastTheWindowIsNotFoundAndNamesTheWindow(t *testing.T) {

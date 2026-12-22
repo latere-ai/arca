@@ -78,20 +78,6 @@ func TestTheOverviewAnswersFiveCountersPerSpace(t *testing.T) {
 	}
 }
 
-// TestTheOverviewCountsNoLinkWhereNoneAreBound is the seam's own rule: a
-// build that has issued no link counts none, which is the true count, and
-// the row still carries the field.
-func TestTheOverviewCountsNoLinkWhereNoneAreBound(t *testing.T) {
-	h := newHarness(t, func(o *Options) { o.Links = nil })
-	h.spaces.page = spaces("https://issuer.example|9ab3")
-
-	var p page
-	h.do(t, http.MethodGet, "/v1/admin/overview", nil).decode(t, &p)
-	if len(p.Entries) != 1 || p.Entries[0].Links != 0 {
-		t.Fatalf("an installation with no link table answered %+v", p.Entries)
-	}
-}
-
 func TestTheOverviewPagesByTheSubject(t *testing.T) {
 	h := newHarness(t)
 	h.spaces.page = spaces(

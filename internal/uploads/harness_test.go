@@ -54,6 +54,20 @@ type harness struct {
 	sessions func(t *testing.T, id string) store.Session
 }
 
+// built builds the surface over o, with a ledger of its own when o names
+// none.
+func built(t *testing.T, o Options) *Service {
+	t.Helper()
+	if o.Ledger == nil {
+		o.Ledger = &counted{memory: newMemory()}
+	}
+	s, err := New(o)
+	if err != nil {
+		t.Fatalf("the service would not build: %v", err)
+	}
+	return s
+}
+
 // newHarness mounts the session surface the way the node mounts it.
 func newHarness(t *testing.T, opts ...func(*Options)) *harness {
 	t.Helper()
@@ -93,7 +107,7 @@ func newHarness(t *testing.T, opts ...func(*Options)) *harness {
 	for _, opt := range opts {
 		opt(&o)
 	}
-	h.service = New(o)
+	h.service = built(t, o)
 	surface, err := api.New(api.Options{
 		Verifier: id.Verifier, Authorizer: id.Authorizer,
 		PublicURL: "https://storage.example", Routes: Bind(h.service),

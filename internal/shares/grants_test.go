@@ -470,9 +470,10 @@ func TestNewRefusesAServiceThatCannotServe(t *testing.T) {
 		name string
 		o    shares.Options
 	}{
-		{"no authorizer", shares.Options{DB: db, Store: newTable()}},
-		{"no database", shares.Options{Authorizer: &auth.Authorizer{}, Store: newTable()}},
-		{"no query set", shares.Options{Authorizer: &auth.Authorizer{}, DB: db}},
+		{"no authorizer", shares.Options{DB: db, Store: newTable(), Ledger: &ledger{}}},
+		{"no database", shares.Options{Authorizer: &auth.Authorizer{}, Store: newTable(), Ledger: &ledger{}}},
+		{"no query set", shares.Options{Authorizer: &auth.Authorizer{}, DB: db, Ledger: &ledger{}}},
+		{"no ledger", shares.Options{Authorizer: &auth.Authorizer{}, DB: db, Store: newTable()}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if _, err := shares.New(c.o); err == nil {
@@ -480,7 +481,7 @@ func TestNewRefusesAServiceThatCannotServe(t *testing.T) {
 			}
 		})
 	}
-	s, err := shares.New(shares.Options{Authorizer: &auth.Authorizer{}, DB: db, Store: newTable()})
+	s, err := shares.New(shares.Options{Authorizer: &auth.Authorizer{}, DB: db, Store: newTable(), Ledger: &ledger{}})
 	if err != nil || s == nil {
 		t.Fatalf("shares.New = %v", err)
 	}
@@ -599,19 +600,5 @@ func TestTheExpiryIsReadAgainstTheClockTheNodeGave(t *testing.T) {
 	}
 	if got := refusalOf(t, create(at.Add(-time.Second))); got != api.CodeInvalidField {
 		t.Errorf("a grant expiring before the clock = %q", got)
-	}
-}
-
-// TestNoLedgerRecordsNothingAndFailsAtNothing is the default of an
-// installation whose log has not been bound.
-func TestNoLedgerRecordsNothingAndFailsAtNothing(t *testing.T) {
-	id, err := shares.NoLedger{}.Append(t.Context(), nil, shares.Event{Action: shares.ActionShareCreated})
-	if err != nil || id != 0 {
-		t.Errorf("NoLedger.Append = %d, %v", id, err)
-	}
-	h := newHarness(t, func(o *shares.Options) { o.Ledger = nil })
-	if w := h.do(t, http.MethodPost, "/v1/shares", "alice",
-		body("files/reports", h.subject("carol"), "read")); w.Code != http.StatusCreated {
-		t.Errorf("a create with no log bound = %d: %s", w.Code, w.Body)
 	}
 }

@@ -73,6 +73,20 @@ func configOf(inline, max int64) config.Config {
 	}
 }
 
+// built builds the surface over o, with a ledger of its own when o names
+// none.
+func built(tb testing.TB, o Options) *Service {
+	tb.Helper()
+	if o.Ledger == nil {
+		o.Ledger = &counted{memory: newMemory()}
+	}
+	s, err := New(o)
+	if err != nil {
+		tb.Fatalf("the service would not build: %v", err)
+	}
+	return s
+}
+
 // newHarness mounts the file surface the way the node mounts it.
 func newHarness(t *testing.T, opts ...func(*Options)) *harness {
 	t.Helper()
@@ -107,7 +121,7 @@ func newHarness(t *testing.T, opts ...func(*Options)) *harness {
 	for _, opt := range opts {
 		opt(&o)
 	}
-	h.service = New(o)
+	h.service = built(t, o)
 	surface, err := api.New(api.Options{
 		Verifier: id.Verifier, Authorizer: id.Authorizer,
 		PublicURL: "https://storage.example", Routes: Bind(h.service),

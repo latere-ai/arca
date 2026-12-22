@@ -129,8 +129,11 @@ func reap(ctx context.Context, args []string, getenv config.Getenv, stdout, stde
 	if err != nil {
 		return fail(stderr, err)
 	}
-	reconciler, err := reaper.New(reaperOptions(cfg, db, bucket, *dryRun,
-		uploadPass(cfg, db, bucket, log, recorder), grants, recorder))
+	sessions, err := uploadPass(cfg, db, bucket, log, recorder)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	reconciler, err := reaper.New(reaperOptions(cfg, db, bucket, *dryRun, sessions, grants, recorder))
 	if err != nil {
 		return fail(stderr, err)
 	}
@@ -182,7 +185,7 @@ func reaperOptions(cfg config.Config, db *store.DB, bucket blob.Store, dryRun bo
 // routes are bound to on a replica, and its own on the reap process, which
 // registers no handler and asks nothing: the sweep puts no question, so the
 // service it runs on needs no authorizer.
-func uploadPass(cfg config.Config, db *store.DB, bucket blob.Store, log events.Log, recorder *metrics.Set) *uploads.Service {
+func uploadPass(cfg config.Config, db *store.DB, bucket blob.Store, log events.Log, recorder *metrics.Set) (*uploads.Service, error) {
 	return uploads.New(uploads.Options{
 		DB: db, Bucket: bucket, Config: cfg,
 		Ledger: fileLedger{log: log, usage: events.NewLedger(), metrics: recorder},
@@ -500,8 +503,14 @@ func serve(ctx context.Context, args []string, getenv config.Getenv, stdout, std
 		// streams out, and the writes a limit refused.
 		Metrics: recorder,
 	}
-	object := files.New(content)
-	session := uploads.New(uploads.Options{Options: content, Metrics: recorder})
+	object, err := files.New(content)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	session, err := uploads.New(uploads.Options{Options: content, Metrics: recorder})
+	if err != nil {
+		return fail(stderr, err)
+	}
 
 	// The shares and links of spec 008. The log of spec 010 is bound below,
 	// so a grant made and a grant revoked are rows of it, and the read path
@@ -523,14 +532,11 @@ func serve(ctx context.Context, args []string, getenv config.Getenv, stdout, std
 	// database's count at that instant and not this replica's share of it.
 	recorder.SessionsOpen(sampling(ctx, "arca_upload_sessions_open", session.Open))
 
-	// The administration of spec 012, with both of its seams bound. The
-	// restore across owners returns rows the trash of spec 005 owns, so the
-	// route restores rather than answering not_implemented; the link counter
-	// is spec 008's table, and it is here too, so the overview reports the
-	// links a space actually holds.
-	//
-	// The deletion of a whole space (spec 032) is bound the same way, to the
-	// package that holds the order the rows and the bytes go in.
+	// The administration of spec 012 over the packages that own what it
+	// reaches: the restore across owners returns rows the trash of spec 005
+	// owns, the link counter reads spec 008's table, and the deletion of a
+	// whole space (spec 032) is the package that holds the order the rows and
+	// the bytes go in.
 	eraser, err := erasure.New(erasure.Options{
 		DB: db, Bucket: bucket, Prefix: cfg.BucketPrefix, Log: log,
 	})

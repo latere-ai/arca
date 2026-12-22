@@ -30,6 +30,7 @@ package files
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -230,11 +231,12 @@ type Options struct {
 	// it, and a grant under a folder that is removed goes with it. Nil takes
 	// the one over Postgres.
 	Shares store.Shares
-	// Decide is the seam of spec 006. A surface built without one would act
-	// where nobody decided, so New refuses it.
+	// Decide is the seam of spec 006, which every route asks. The reap
+	// process leaves it nil: it runs the expiry sweep alone, and the sweep
+	// puts no question.
 	Decide Decider
-	// Ledger is the usage ledger and the log of spec 010. Nil counts
-	// nothing and records nothing.
+	// Ledger is the usage ledger and the log of spec 010. New refuses a
+	// surface without one, which would charge nothing and record nothing.
 	Ledger Ledger
 	// Metrics is spec 018's seam for the bytes this plane moves and the
 	// writes a limit refused. Nil records nothing.
@@ -268,7 +270,10 @@ type Service struct {
 }
 
 // New builds the file surface.
-func New(o Options) *Service {
+func New(o Options) (*Service, error) {
+	if o.Ledger == nil {
+		return nil, errors.New("files: no ledger, and a write is charged and recorded")
+	}
 	s := &Service{
 		db: o.DB, bucket: o.Bucket,
 		files: o.Files, versions: o.Versions, stars: o.Stars, shares: o.Shares,
@@ -291,13 +296,10 @@ func New(o Options) *Service {
 	if s.shares == nil {
 		s.shares = store.NewShares()
 	}
-	if s.ledger == nil {
-		s.ledger = noLedger{}
-	}
 	if s.metrics == nil {
 		s.metrics = uncounted{}
 	}
-	return s
+	return s, nil
 }
 
 // DB, Bucket, Config, Ledger and Files are what spec 007's package reaches,
@@ -346,25 +348,6 @@ func (s *Service) Ask(ctx context.Context, owner, action string, res authz.Resou
 // before it asks answers a deny through.
 func (s *Service) Refused(err error, absent string, args ...any) error {
 	return api.Refused(err, api.Refuse(api.CodeNotFound, absent, args...))
-}
-
-// noLedger counts nothing and records nothing, which is a build whose spec
-// 010 has not landed. Every charge is admitted, because a core that is not
-// counting has no number to refuse a write against.
-type noLedger struct{}
-
-func (noLedger) Charge(context.Context, store.Querier, string, int64, Limit) (int64, error) {
-	return 0, nil
-}
-
-func (noLedger) Release(context.Context, store.Querier, string, int64) (int64, error) {
-	return 0, nil
-}
-
-func (noLedger) Append(context.Context, store.Querier, Event) {}
-
-func (noLedger) Usage(context.Context, store.Querier, string) (Usage, error) {
-	return Usage{}, nil
 }
 
 // schemaReferences is the reference check over the schema, which reads every

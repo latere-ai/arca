@@ -75,7 +75,8 @@ as the one who starred and as the grantee. `uploads` is the open upload
 sessions, `events` the log rows, and `usage` and `subject` are 1 when the
 ledger row and the directory entry existed.
 
-A build that binds no deletion answers `501 not_implemented`.
+**Amended 2026-12-22:** the service refuses to build without the deletion,
+so the route never answers `501 not_implemented`.
 
 ### What goes
 

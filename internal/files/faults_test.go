@@ -214,14 +214,11 @@ func TestTheHelpersEveryHandlerShares(t *testing.T) {
 			t.Errorf("%q was accepted as a prefix", prefix)
 		}
 	}
-	// The defaults of a build whose spec 010 has not landed record nothing
-	// and refuse nothing.
-	noLedger{}.Append(t.Context(), nil, Event{Action: EventPut})
 }
 
 // TestTheAliasMeNeedsACallerAndAResponseRendersTheSubjectInFull.
 func TestTheAliasMeNeedsACallerAndAResponseRendersTheSubjectInFull(t *testing.T) {
-	s := New(Options{DB: newMemory(), Config: configOf(8, 16)})
+	s := built(t, Options{DB: newMemory(), Config: configOf(8, 16)})
 	if _, err := s.owner(t.Context(), meAlias); err == nil {
 		t.Fatal("the alias me resolved with no caller")
 	} else if got := codeOf(t, err); got != api.CodeUnauthenticated {

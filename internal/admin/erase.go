@@ -64,11 +64,6 @@ func (s *Service) erase(w http.ResponseWriter, r *http.Request) {
 		api.WriteError(w, r, api.FromAuth(err))
 		return
 	}
-	if s.eraser == nil {
-		api.WriteError(w, r, api.Refuse(api.CodeNotImplemented,
-			"this build binds no space deletion"))
-		return
-	}
 	counts, err := s.eraser.Erase(ctx, owner)
 	if err != nil {
 		api.WriteError(w, r, err)

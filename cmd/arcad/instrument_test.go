@@ -322,12 +322,15 @@ func TestABucketCallIsAChildOfItsRequestSpan(t *testing.T) {
 		t.Fatalf("the identity of spec 006 would not start: %v", err)
 	}
 	recorder := metrics.Register(nil)
-	object := files.New(files.Options{
+	object, err := files.New(files.Options{
 		DB: failingStore{err: pgx.ErrNoRows}, Bucket: recorder.Bucket(blob.NewMemory()),
 		Decide: identity.Authorizer,
 		Config: config.Config{BucketPrefix: "arca/", InlineBytes: 1 << 10, MaxUploadBytes: 1 << 20},
 		Ledger: fileLedger{log: events.NewLog(), usage: events.NewLedger()},
 	})
+	if err != nil {
+		t.Fatalf("the file surface would not build: %v", err)
+	}
 	surface, err := api.New(api.Options{
 		Verifier: identity.Verifier, Authorizer: identity.Authorizer,
 		PublicURL: publicBase, Events: events.NewLog(), Routes: files.Bind(object),

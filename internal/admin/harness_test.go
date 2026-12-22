@@ -87,6 +87,7 @@ func newHarness(t *testing.T, opts ...func(*Options)) *harness {
 	}
 	o := Options{
 		Querier: fakeQuerier{}, Spaces: h.spaces, Links: h.links,
+		Restorer: h.restorer, Eraser: &fakeEraser{},
 		Authorizer: identity.Authorizer,
 	}
 	for _, opt := range opts {

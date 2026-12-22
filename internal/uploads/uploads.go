@@ -21,6 +21,7 @@
 package uploads
 
 import (
+	"fmt"
 	"net/http"
 	"time"
 
@@ -117,8 +118,12 @@ type Options struct {
 }
 
 // New builds the session surface.
-func New(o Options) *Service {
-	s := &Service{content: files.New(o.Options), sessions: o.Sessions, metrics: o.Metrics, now: o.Now}
+func New(o Options) (*Service, error) {
+	content, err := files.New(o.Options)
+	if err != nil {
+		return nil, fmt.Errorf("uploads: %w", err)
+	}
+	s := &Service{content: content, sessions: o.Sessions, metrics: o.Metrics, now: o.Now}
 	if s.sessions == nil {
 		s.sessions = store.NewSessions()
 	}
@@ -128,7 +133,7 @@ func New(o Options) *Service {
 	if s.now == nil {
 		s.now = time.Now
 	}
-	return s
+	return s, nil
 }
 
 // Table are the three rows of spec 013's upload table, declared without their

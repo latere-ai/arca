@@ -42,6 +42,7 @@ var (
 	errNoAuthorizer = errors.New("shares: no authorizer, and every route asks before it acts")
 	errNoDatabase   = errors.New("shares: no database, and a grant is a row")
 	errNoStore      = errors.New("shares: no query set over the grants table")
+	errNoLedger     = errors.New("shares: no ledger, and a grant made or revoked is recorded")
 )
 
 // missing reports whether a read found no row, which every handler here
@@ -89,18 +90,9 @@ const (
 // transaction, so a grant that was made is a grant that was recorded: a
 // change to who may act on a space is not a notification that may go
 // missing.
-//
-// It is an interface because the log arrives with its own spec. A build that
-// binds none appends nowhere, which is what NoLedger is.
 type Ledger interface {
 	Append(ctx context.Context, q store.Querier, e Event) (int64, error)
 }
-
-// NoLedger is the default: an installation whose log has not been bound.
-type NoLedger struct{}
-
-// Append records nothing and fails at nothing.
-func (NoLedger) Append(context.Context, store.Querier, Event) (int64, error) { return 0, nil }
 
 // ObjectReader serves one object of a space, which is what the third link
 // route answers with once the token has resolved and link.read is allowed.
@@ -112,9 +104,8 @@ func (NoLedger) Append(context.Context, store.Querier, Event) (int64, error) { r
 // download (spec 031). A link route decides who may read and confines what
 // may be read; what a read looks like once allowed is not this spec's.
 //
-// A build that binds none answers not_implemented from that one route and
-// serves the other two, which is this phase of spec 019: internal/files
-// arrives with spec 005 and the node binds it then.
+// The node binds internal/files. A build that binds none answers
+// not_implemented from that one route and serves the other two.
 type ObjectReader interface {
 	// ServeObject writes the object at path in owner's space. A nil error
 	// means the response is written. An error is answered in the envelope
@@ -131,9 +122,8 @@ type Publisher interface {
 	SetPublic(ctx context.Context, key string, public bool) error
 }
 
-// Options is what the node hands this package. Everything but the clock is
-// required except the two seams of later specs, which a build without them
-// leaves nil.
+// Options is what the node hands this package. New refuses to build without
+// the authorizer, the database, the query set and the ledger.
 type Options struct {
 	// Authorizer is the seam every handler decides through.
 	Authorizer *auth.Authorizer
@@ -141,7 +131,7 @@ type Options struct {
 	DB Database
 	// Store is the query set over the grants table.
 	Store store.Shares
-	// Ledger is the log of spec 010. NoLedger when nil.
+	// Ledger is the log of spec 010.
 	Ledger Ledger
 	// Reader serves one object under a link's subtree. A build with none
 	// answers not_implemented from that route (spec 005).
@@ -176,9 +166,9 @@ type Service struct {
 	clock      func() time.Time
 }
 
-// New builds the service. It refuses to build without the three seams every
-// route needs, because a surface missing any of them would answer a question
-// nobody decided or write a grant nowhere.
+// New builds the service. It refuses to build without the four seams a grant
+// needs, because a surface missing any of them would answer a question nobody
+// decided, write a grant nowhere, or record none.
 func New(o Options) (*Service, error) {
 	switch {
 	case o.Authorizer == nil:
@@ -187,16 +177,14 @@ func New(o Options) (*Service, error) {
 		return nil, errNoDatabase
 	case o.Store == nil:
 		return nil, errNoStore
+	case o.Ledger == nil:
+		return nil, errNoLedger
 	}
-	s := &Service{
+	return &Service{
 		store: o.Store, publisher: o.Publisher, bucketPrefix: o.BucketPrefix,
 		authorizer: o.Authorizer, db: o.DB, ledger: o.Ledger, reader: o.Reader,
 		basePath: cmp.Or(o.BasePath, api.DefaultBasePath), clock: o.Now,
-	}
-	if s.ledger == nil {
-		s.ledger = NoLedger{}
-	}
-	return s, nil
+	}, nil
 }
 
 // now is the clock an expiry is read against, time.Now unless a test gave

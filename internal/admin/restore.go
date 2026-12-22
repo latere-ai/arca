@@ -60,11 +60,6 @@ func (s *Service) restore(w http.ResponseWriter, r *http.Request) {
 		api.WriteError(w, r, api.FromAuth(err))
 		return
 	}
-	if s.restorer == nil {
-		api.WriteError(w, r, api.Refuse(api.CodeNotImplemented,
-			"this build binds no restore; the trash of spec 005 is what it returns rows to"))
-		return
-	}
 	back, err := s.restorer.Restore(ctx, owner, body.ID)
 	switch {
 	case errors.Is(err, ErrNotRestorable):

@@ -288,18 +288,18 @@ func TestAStoreThatCannotAnswerIsAnOutageAndNeverAVerdict(t *testing.T) {
 	}
 }
 
-// TestTheDefaultsOfABuildWhoseLaterSpecsHaveNotLanded: with no ledger and no
-// reference check bound, the surface still serves and refuses nothing for a
-// reason it cannot know.
-func TestTheDefaultsOfABuildWhoseLaterSpecsHaveNotLanded(t *testing.T) {
-	s := New(Options{DB: newMemory(), Config: configOf(8, 16)})
-	if _, err := s.ledger.Charge(t.Context(), nil, "space", 1<<40, Limit{Bytes: 1, Set: true}); err != nil {
-		t.Errorf("a build that counts nothing refused a charge: %v", err)
+// TestNewRefusesASurfaceWithNoLedger: a write that charges nothing and
+// records nothing is a wiring failure at start and not a behavior.
+func TestNewRefusesASurfaceWithNoLedger(t *testing.T) {
+	if _, err := New(Options{DB: newMemory()}); err == nil {
+		t.Fatal("the surface built with no ledger")
 	}
-	if _, err := s.ledger.Release(t.Context(), nil, "space", 1); err != nil {
-		t.Errorf("a build that counts nothing refused a release: %v", err)
-	}
-	s.ledger.Append(t.Context(), nil, Event{Action: EventPut})
+}
+
+// TestTheSeamsANodeMayLeaveOutTakeTheirDefaults: the query sets over
+// Postgres, the reference check and the clock.
+func TestTheSeamsANodeMayLeaveOutTakeTheirDefaults(t *testing.T) {
+	s := built(t, Options{DB: newMemory(), Config: configOf(8, 16)})
 	if s.files == nil || s.versions == nil || s.stars == nil || s.references == nil {
 		t.Error("a surface built with no query sets bound none")
 	}

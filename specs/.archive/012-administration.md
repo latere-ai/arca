@@ -122,8 +122,8 @@ tree made another reading better:
   allowed to touch and answers as an id that names nothing. Neither arm
   asks a question of its own: `file.restore` and `workspace.restore` are
   the owner's, and an administrator acting on somebody else's space would
-  be refused them. A build that binds no restorer still answers
-  `not_implemented`, which is what [[013-api]] reserves that code for.
+  be refused them. **Amended 2026-12-22:** the node binds the restorer
+  always, and the service refuses to build without one.
 - **`links` arrives through a second seam.** The token grants are
   [[008-shares-and-links]]'s table, and `shares.LinkCounts` is what the
   node binds, so the count reads the same predicate the link listing
@@ -131,8 +131,8 @@ tree made another reading better:
   together rather than one space at a time, so a page of a hundred spaces
   costs one query. This is the one divergence from "seven counters per
   space, in one statement": six come from the statement and the seventh
-  from the seam. A build that binds no counter counts zero, which is the
-  true count for a build whose link routes answer `not_implemented`.
+  from the seam. **Amended 2026-12-22:** the service refuses to build
+  without the counter.
 - **The overview's row set is the tables that hold contents, not the
   subject directory.** A subject that made one request and stored nothing
   is not a space that holds anything, and the directory cannot tell the
