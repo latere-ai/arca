@@ -6,6 +6,8 @@ refused before it is pushed.
 
 ## Unreleased
 
+## v0.14.2 - 2026-12-22
+
 ### Added
 
 - **`object.CheckPath` says whether a path has the shape Arca stores.** It is
