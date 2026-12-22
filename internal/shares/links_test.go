@@ -4,6 +4,7 @@
 package shares_test
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json/v2"
 	"errors"
@@ -487,6 +488,36 @@ func TestARefusedStampLeavesNoLinkBehind(t *testing.T) {
 	}
 	if public, _ := h.bucket.stamped(object.ObjectID.Key("arca/")); !public || !h.table.public(object.Path) {
 		t.Error("the retry did not mark the object public")
+	}
+}
+
+// TestAClientThatLeavesDuringTheStampLeavesNothingHalfDone: the request ends
+// while the bucket is asked. A create is taken back as one the bucket refused
+// is, and a revoke leaves the row saying what the bucket still holds.
+func TestAClientThatLeavesDuringTheStampLeavesNothingHalfDone(t *testing.T) {
+	h := newHarness(t)
+	object := anObject(h, "files/reports/q3.pdf")
+	key := object.ObjectID.Key("arca/")
+
+	ctx, leave := context.WithCancel(t.Context())
+	h.bucket.before = leave
+	h.doOn(ctx, t, http.MethodPost, "/v1/shares/links", "alice", map[string]any{
+		"owner": "me", "path_prefix": object.Path, "kind": store.GranteePublic,
+	})
+	if got := liveLinks(t, h); got[store.GranteePublic] != 0 {
+		t.Errorf("a create whose client left keeps %d live public links", got[store.GranteePublic])
+	}
+	if h.table.public(object.Path) {
+		t.Error("the row is marked public over an object that was not stamped")
+	}
+
+	link := mint(t, h, object.Path, store.GranteePublic)
+	ctx, leave = context.WithCancel(t.Context())
+	h.bucket.before = leave
+	h.doOn(ctx, t, http.MethodDelete, "/v1/shares/links/"+link.ID, "alice", nil)
+	if public, _ := h.bucket.stamped(key); !public || !h.table.public(object.Path) {
+		t.Errorf("a revoke whose client left: the bucket's ACL is %v and the row's mark %v, want both on",
+			public, h.table.public(object.Path))
 	}
 }
 

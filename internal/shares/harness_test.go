@@ -5,6 +5,7 @@ package shares_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
@@ -106,6 +107,12 @@ func (h *harness) bearer(sub string) string {
 // no bearer at all when sub is empty.
 func (h *harness) do(t *testing.T, method, path, sub string, body any) *httptest.ResponseRecorder {
 	t.Helper()
+	return h.doOn(t.Context(), t, method, path, sub, body)
+}
+
+// doOn is do on a context the case ends, which is a client that left.
+func (h *harness) doOn(ctx context.Context, t *testing.T, method, path, sub string, body any) *httptest.ResponseRecorder {
+	t.Helper()
 	var reader *bytes.Reader
 	if body != nil {
 		raw, err := json.Marshal(body)
@@ -116,10 +123,10 @@ func (h *harness) do(t *testing.T, method, path, sub string, body any) *httptest
 	}
 	var r *http.Request
 	if reader != nil {
-		r = httptest.NewRequest(method, path, reader)
+		r = httptest.NewRequestWithContext(ctx, method, path, reader)
 		r.Header.Set("Content-Type", api.JSONMediaType)
 	} else {
-		r = httptest.NewRequest(method, path, nil)
+		r = httptest.NewRequestWithContext(ctx, method, path, nil)
 	}
 	if sub != "" {
 		r.Header.Set("Authorization", "Bearer "+h.bearer(sub))

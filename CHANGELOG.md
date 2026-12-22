@@ -59,6 +59,11 @@ refused before it is pushed.
   older database, copy out newer content before the reconciler runs, as
   [Rolling back](docs/operations.md#rolling-back) says.
 
+- **A public link whose request was cut off is taken back.** When the client
+  disconnected while the link was being made, a link stayed listed that nobody
+  had received. When it disconnected during a revoke, the file could answer
+  differently from what the link said.
+
 ## v0.14.1 - 2026-12-11
 
 ### Changed

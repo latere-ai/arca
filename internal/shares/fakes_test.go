@@ -486,6 +486,9 @@ func (d *database) Querier() store.Querier { return nil }
 
 func (d *database) Tx(ctx context.Context, fn func(store.Querier) error) error {
 	d.opened++
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if d.failTx != nil && d.opened >= d.failFrom {
 		return d.failTx
 	}
@@ -560,7 +563,7 @@ type bucket struct {
 
 func newBucket() *bucket { return &bucket{public: map[string]bool{}} }
 
-func (b *bucket) SetPublic(_ context.Context, key string, public bool) error {
+func (b *bucket) SetPublic(ctx context.Context, key string, public bool) error {
 	b.mu.Lock()
 	if before := b.before; before != nil {
 		b.before = nil
@@ -570,6 +573,9 @@ func (b *bucket) SetPublic(_ context.Context, key string, public bool) error {
 	}
 	defer b.mu.Unlock()
 	b.calls++
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if b.fail != nil {
 		return b.fail
 	}

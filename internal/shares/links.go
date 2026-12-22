@@ -170,11 +170,13 @@ func (s *Service) mint(ctx context.Context, g store.Grant) (store.Grant, error) 
 // revoke cleared the mark, between the commit and the stamp. Both leave the
 // ACL of the object they found off, and the stamp may have landed after
 // them. A row that cannot be read takes it off too, which grants less than
-// the link and never more. A bucket that refuses is logged by stamp.
+// the link and never more. A bucket that refuses is logged by stamp. A client
+// that left does not end the check.
 func (s *Service) recheck(ctx context.Context, object store.File) {
 	if object.ObjectID == "" {
 		return
 	}
+	ctx = context.WithoutCancel(ctx)
 	held, err := s.store.Hold(ctx, s.db.Querier(), object.Owner, object.Path)
 	if err == nil && held.IsPublic && held.ObjectID == object.ObjectID {
 		return
@@ -195,11 +197,15 @@ func (s *Service) recheck(ctx context.Context, object store.File) {
 // left live over a row that is not marked: it grants less than was asked
 // until the next public link on the object stamps it, and never more.
 //
+// It runs on a context that outlives the request, because a client that left
+// is one way the stamp fails.
+//
 // A database that will not take it back is logged and the caller still reads
 // the unavailable store. What it leaves is a grant whose token nobody was
 // given and a row marked over an object the bucket does not serve, which
 // grants less than was asked and never more.
 func (s *Service) unmint(ctx context.Context, g store.Grant) {
+	ctx = context.WithoutCancel(ctx)
 	err := s.db.Tx(ctx, func(q store.Querier) error {
 		if _, err := s.hold(ctx, q, g); err != nil {
 			return err
@@ -417,9 +423,11 @@ func (s *Service) withdraw(ctx context.Context, g store.Grant) error {
 }
 
 // remark puts back the flag a revoke cleared when the bucket would not clear
-// the ACL. A database that will not is logged; the caller still reads the
-// unavailable store, and the retry clears both.
+// the ACL, on a context that outlives the request. A database that will not is
+// logged; the caller still reads the unavailable store, and the retry clears
+// both.
 func (s *Service) remark(ctx context.Context, g store.Grant) {
+	ctx = context.WithoutCancel(ctx)
 	err := s.db.Tx(ctx, func(q store.Querier) error {
 		_, err := s.publicRow(ctx, q, g, true)
 		return err
