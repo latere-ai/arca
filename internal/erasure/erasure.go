@@ -135,6 +135,7 @@ func (e *Eraser) Erase(ctx context.Context, owner string) (admin.Erased, error) 
 	if err != nil {
 		return admin.Erased{}, err
 	}
+	e.dropParts(ctx, owner, uploads, gone.Sessions)
 
 	return admin.Erased{
 		Files: gone.Files, Trashed: gone.Trashed, Versions: gone.Versions,
@@ -143,6 +144,23 @@ func (e *Eraser) Erase(ctx context.Context, owner string) (admin.Erased, error) 
 		StarsHeld: gone.StarsHeld, SharesHeld: gone.SharesHeld,
 		Uploads: gone.Uploads, Events: gone.Events, Usage: gone.Usage, Subject: gone.Subject,
 	}, nil
+}
+
+// dropParts aborts the uploads whose session was opened after the open ones
+// were read and removed with the rest. Nothing names their parts any more, so
+// a failure is logged with what an operator needs to abort one by hand; the
+// rows are gone, and it never fails the deletion.
+func (e *Eraser) dropParts(ctx context.Context, owner string, aborted, removed []store.OpenUpload) {
+	for _, u := range removed {
+		if slices.Contains(aborted, u) {
+			continue
+		}
+		key := u.ObjectID.Key(e.o.Prefix)
+		if err := e.o.Bucket.AbortMultipart(ctx, key, u.UploadID); err != nil {
+			slog.ErrorContext(ctx, "erasure: the parts of an upload of a deleted space were not discarded, and nothing names them",
+				"space", owner, "key", key, "upload_id", u.UploadID, "err", err)
+		}
+	}
 }
 
 // dropBytes deletes the objects no remaining row references, after the rows

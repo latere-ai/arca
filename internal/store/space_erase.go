@@ -43,6 +43,10 @@ type SpaceErased struct {
 	// Whether their bytes may go is the caller's to decide against the rows
 	// that remain.
 	Objects []object.ID
+	// Sessions is the upload of each session removed, one of Uploads each.
+	// It can name more than an earlier [Erasure.OpenUploads] did, and nothing
+	// but this answer names their parts once the rows are gone.
+	Sessions []OpenUpload
 }
 
 // Total is every row removed, which is zero for a space that held nothing.
@@ -178,6 +182,24 @@ func (erasure) Erase(ctx context.Context, q Querier, owner, keep string) (SpaceE
 		return fail("shares", err)
 	}
 
+	rows, err = q.Query(ctx, `DELETE FROM upload_sessions WHERE owner = $1 RETURNING object_id, upload_id`, owner)
+	if err != nil {
+		return fail("upload sessions", err)
+	}
+	for rows.Next() {
+		var u OpenUpload
+		if err := rows.Scan(&u.ObjectID, &u.UploadID); err != nil {
+			rows.Close()
+			return fail("upload sessions", err)
+		}
+		out.Sessions = append(out.Sessions, u)
+		out.Uploads++
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return fail("upload sessions", err)
+	}
+
 	// What the space's owner holds on other spaces comes after the space's
 	// own rows, so a grant or a star on one's own space is counted once.
 	for _, step := range []struct {
@@ -188,7 +210,6 @@ func (erasure) Erase(ctx context.Context, q Querier, owner, keep string) (SpaceE
 		{"stars", `DELETE FROM stars WHERE owner = $1`, &out.Stars},
 		{"held stars", `DELETE FROM stars WHERE subject = $1`, &out.StarsHeld},
 		{"held shares", `DELETE FROM shares WHERE grantee = $1`, &out.SharesHeld},
-		{"upload sessions", `DELETE FROM upload_sessions WHERE owner = $1`, &out.Uploads},
 		{"usage", `DELETE FROM space_usage WHERE owner = $1`, &out.Usage},
 		{"directory entry", `DELETE FROM subjects WHERE subject = $1`, &out.Subject},
 	} {

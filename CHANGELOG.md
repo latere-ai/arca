@@ -68,6 +68,10 @@ refused before it is pushed.
   space carries no label, so an answer that filters by one now returns an
   empty page, as every other listing already did.
 
+- **Deleting a space also discards an upload that opened while the deletion
+  ran.** Its parts had stayed in the bucket, where no later run could find
+  them.
+
 ## v0.14.1 - 2026-12-11
 
 ### Changed

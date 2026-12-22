@@ -105,6 +105,10 @@ flowchart LR
    only durable pointer to a multipart's parts ([[007-uploads]]), so a
    row deleted ahead of a failed abort strands them. A failed abort fails
    the call with the space untouched, and the caller repeats it.
+   **Amended 2026-12-22:** the delete of the session rows returns the
+   uploads it removed, and one that opened after the first read is aborted
+   after the commit. A bucket that refuses that abort is logged with the
+   key and the upload id, and the call still answers.
 2. The rows go in one transaction: files and versions, stars and grants
    both ways, upload sessions, the ledger row, the directory entry, and
    the space's log. The ledger row is deleted, not released, so no

@@ -116,7 +116,10 @@ func TestStoreEraseDeletesOneSpaceAndNothingElse(t *testing.T) {
 		StarsHeld: 1, SharesHeld: 1,
 		Uploads: 1, Events: 1, Usage: 1, Subject: 1,
 	}
-	got.Objects = nil
+	if len(got.Sessions) != 1 || got.Sessions[0].UploadID != "u-1" {
+		t.Errorf("the erasure removed the sessions %+v, want the space's own one", got.Sessions)
+	}
+	got.Objects, got.Sessions = nil, nil
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("the erasure counted %+v, want %+v", got, want)
 	}

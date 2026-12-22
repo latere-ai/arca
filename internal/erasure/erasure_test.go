@@ -227,6 +227,27 @@ func TestAnOpenUploadIsAbortedBeforeAnyRowGoes(t *testing.T) {
 	}
 }
 
+// TestAnUploadOpenedDuringTheErasureIsAbortedToo: the session arrives after
+// the open ones were read, so only the delete of the rows names it. The abort
+// is after the commit, and one the bucket refuses fails nothing.
+func TestAnUploadOpenedDuringTheErasureIsAbortedToo(t *testing.T) {
+	first := store.OpenUpload{ObjectID: object.NewID(), UploadID: "u-1"}
+	late := store.OpenUpload{ObjectID: object.NewID(), UploadID: "u-2"}
+	for _, refused := range []error{nil, errors.New("the bucket is down")} {
+		w := newWorld(t, store.SpaceErased{Uploads: 2, Sessions: []store.OpenUpload{first, late}})
+		w.rows.uploads = []store.OpenUpload{first}
+		if refused != nil {
+			w.bucket.FailNth(blob.MethodAbortMultipart, 2, refused)
+		}
+		if _, err := w.eraser.Erase(t.Context(), owner); err != nil {
+			t.Fatalf("the erasure failed: %v", err)
+		}
+		if n := w.bucket.Calls(blob.MethodAbortMultipart); n != 2 {
+			t.Errorf("the erasure aborted %d uploads, want each of the two once", n)
+		}
+	}
+}
+
 func TestASpaceThatHeldNothingRecordsNothingAndTouchesNoBytes(t *testing.T) {
 	w := newWorld(t, store.SpaceErased{})
 	got, err := w.eraser.Erase(t.Context(), owner)

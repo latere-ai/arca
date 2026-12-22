@@ -25,6 +25,7 @@ import (
 // failAt fails the nth statement, counting from one.
 type erasing struct {
 	files, versions [][]any
+	sessions        [][]any
 	grants          []string
 	affected        map[string]int64
 	failAt          int
@@ -76,7 +77,7 @@ func (q *erasing) Query(_ context.Context, sql string, args ...any) (pgx.Rows, e
 			rows.scans = append(rows.scans, scanOf([]any{kind}, q.scanErr))
 		}
 	case strings.Contains(sql, "FROM upload_sessions"):
-		for _, r := range q.files {
+		for _, r := range q.sessions {
 			rows.scans = append(rows.scans, scanOf(r, q.scanErr))
 		}
 	}
@@ -105,10 +106,11 @@ func scripted() (*erasing, object.ID, object.ID) {
 	return &erasing{
 		files:    [][]any{{shared, false}, {own, true}, {shared, false}},
 		versions: [][]any{{shared}},
+		sessions: [][]any{{object.NewID(), "u-1"}},
 		grants:   []string{"subject", "link", "public"},
 		affected: map[string]int64{
 			"FROM stars WHERE owner": 2, "FROM stars WHERE subject": 1, "grantee": 4,
-			"FROM upload_sessions": 1, "space_usage": 1, "subjects": 1, "FROM events": 9,
+			"space_usage": 1, "subjects": 1, "FROM events": 9,
 		},
 	}, shared, own
 }
@@ -132,6 +134,9 @@ func TestEraseCountsEveryKindAndNamesEachObjectOnce(t *testing.T) {
 	}
 	if len(got.Objects) != 2 || got.Objects[0] != shared || got.Objects[1] != own {
 		t.Errorf("the erasure named the objects %v, want %v once each", got.Objects, want.Objects)
+	}
+	if len(got.Sessions) != 1 || got.Sessions[0].UploadID != "u-1" {
+		t.Errorf("the erasure removed the sessions %+v, want the one of the space", got.Sessions)
 	}
 	if got.Total() != 26 {
 		t.Errorf("the total is %d, want 26", got.Total())
@@ -190,7 +195,7 @@ func TestARowThatDoesNotScanOrEndsInAFailureFailsTheErasure(t *testing.T) {
 
 func TestOpenUploadsReadsTheSessionsOfOneOwner(t *testing.T) {
 	id := object.NewID()
-	q := &erasing{files: [][]any{{id, "u-1"}}}
+	q := &erasing{sessions: [][]any{{id, "u-1"}}}
 	got, err := NewErasure().OpenUploads(t.Context(), q, erased)
 	if err != nil {
 		t.Fatalf("read the open uploads: %v", err)
@@ -203,7 +208,7 @@ func TestOpenUploadsReadsTheSessionsOfOneOwner(t *testing.T) {
 	}
 	for name, bad := range map[string]*erasing{
 		"query": {failAt: 1},
-		"scan":  {files: [][]any{{id, "u-1"}}, scanErr: errors.New("bad row")},
+		"scan":  {sessions: [][]any{{id, "u-1"}}, scanErr: errors.New("bad row")},
 		"rows":  {rowErr: errors.New("dropped")},
 	} {
 		if _, err := NewErasure().OpenUploads(t.Context(), bad, erased); err == nil {
