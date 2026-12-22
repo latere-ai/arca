@@ -64,6 +64,10 @@ refused before it is pushed.
   had received. When it disconnected during a revoke, the file could answer
   differently from what the link said.
 
+- **The event listing follows a label filter in the authorizer's answer.** A
+  space carries no label, so an answer that filters by one now returns an
+  empty page, as every other listing already did.
+
 ## v0.14.1 - 2026-12-11
 
 ### Changed

@@ -264,6 +264,8 @@ func TestEventFilter(t *testing.T) {
 		{"a filter naming no owner", &authz.Filter{}, aSpace, 1},
 		{"a filter that names the space", &authz.Filter{Owners: []string{aSpace}}, aSpace, 1},
 		{"a filter that does not", &authz.Filter{Owners: []string{aSpace}}, anotherSpace, 0},
+		// A space carries no label, so no space is one a label names.
+		{"a filter that names a label", &authz.Filter{Labels: map[string]string{"team": "research"}}, aSpace, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			d := allowed()

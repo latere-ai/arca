@@ -7,7 +7,6 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"net/http"
-	"slices"
 	"strconv"
 	"time"
 
@@ -135,8 +134,9 @@ func Handler(log Log, q store.Querier, g Guard, refuse Refuser) http.Handler {
 		}
 		// A filter narrows the page and never refuses it: a selector outside
 		// what the answer allows yields an empty page, which is the rule
-		// every list route of spec 013 follows.
-		if outsideFilter(decision.Filter, owner) {
+		// every list route of spec 013 follows. A space carries no label, so
+		// a filter that names one allows none.
+		if !decision.Filter.Admits(owner, nil) {
 			writePage(w, Page{})
 			return
 		}
@@ -192,15 +192,6 @@ func reasonOf(d authz.Decision) string {
 		return "the authorizer named no reason"
 	}
 	return d.Reason
-}
-
-// outsideFilter reports whether the answer's filter excludes the space the
-// caller selected. A filter naming no owner narrows nothing.
-func outsideFilter(filter *authz.Filter, owner string) bool {
-	if filter == nil || len(filter.Owners) == 0 {
-		return false
-	}
-	return !slices.Contains(filter.Owners, owner)
 }
 
 // entry is one row on the wire. The id is the number a consumer sends back
