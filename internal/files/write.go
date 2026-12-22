@@ -166,6 +166,11 @@ func (s *Service) commit(ctx context.Context, q store.Querier, w Write) (Result,
 	return out, nil
 }
 
+// takeAttempts is how often a write starts again on a path whose row comes and
+// goes under it. Each further attempt needs another writer to have created the
+// path and a delete to have removed it for good in between.
+const takeAttempts = 5
+
 // take holds the row of the path a write names and answers it, or writes the
 // path's first row and answers none.
 //
@@ -174,8 +179,12 @@ func (s *Service) commit(ctx context.Context, q store.Querier, w Write) (Result,
 // transaction and answers false once that one has the row, and the row is
 // then read again and held, so the second writer replaces the first one's
 // content as any later write does, with its version kept.
+//
+// The row can be gone again by then, when a permanent delete landed between
+// the two statements, so the pair is tried a few times. A store that answers
+// neither a row nor room for one after that is failing.
 func (s *Service) take(ctx context.Context, q store.Querier, row store.File, pre api.Precondition) (store.File, error) {
-	for {
+	for range takeAttempts {
 		current, err := s.files.GetForUpdate(ctx, q, row.Owner, row.Path)
 		if err == nil {
 			return current, nil
@@ -194,6 +203,7 @@ func (s *Service) take(ctx context.Context, q store.Querier, row store.File, pre
 			return store.File{}, nil
 		}
 	}
+	return store.File{}, fault(ctx, "write the path", errors.New("the path has no row and no room for one"))
 }
 
 // apply is the arm of the write to a held row that the precondition selects.

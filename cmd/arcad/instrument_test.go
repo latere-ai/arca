@@ -306,9 +306,9 @@ func TestARequestNoRouteServesHasNoRouteTemplate(t *testing.T) {
 // listener's handler opens its bucket call inside the request's span, so a
 // trace reads one request with its storage operations under it rather than
 // a request and a bucket call that never meet. The unit tier has no
-// database, so the metadata store answers every read as no row and refuses
-// the commit: the put reaches the bucket, fails after it, and removes what
-// it wrote, which is two bucket calls under one request.
+// database, so the metadata store answers every statement as no row: the put
+// reaches the bucket, fails after it, and leaves what it wrote to the
+// reaper, which is one bucket call under one request.
 func TestABucketCallIsAChildOfItsRequestSpan(t *testing.T) {
 	spans, _ := recording(t)
 	iss := issuertest.New(t, issuertest.WithDefaultAudience("arca"))
@@ -365,8 +365,7 @@ func TestABucketCallIsAChildOfItsRequestSpan(t *testing.T) {
 			t.Errorf("%s has parent %s, want the request span %s", s.Name(), s.Parent().SpanID(), request.SpanID())
 		}
 	}
-	// The write, then the removal of what a refused commit left behind.
-	if want := []string{"bucket.put", "bucket.delete"}; !slices.Equal(calls, want) {
+	if want := []string{"bucket.put"}; !slices.Equal(calls, want) {
 		t.Errorf("the put reached the bucket as %q, want %q", calls, want)
 	}
 }

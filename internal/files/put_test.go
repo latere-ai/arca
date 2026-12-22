@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+
 	"latere.ai/x/pkg/authz/stub"
 
 	"latere.ai/x/arca/internal/api"
@@ -315,5 +317,24 @@ func TestTwoFirstWritesOfOnePathKeepBothContents(t *testing.T) {
 	}
 	if got, want := h.store.usage[h.owner], int64(len("first")+len("second")); got != want {
 		t.Errorf("the space is charged %d bytes, want %d", got, want)
+	}
+}
+
+// neverThere answers that a path has no row and no room for one, whatever is
+// asked, which is a path another client creates and purges without a pause.
+type neverThere struct{ store.Files }
+
+func (neverThere) GetForUpdate(context.Context, store.Querier, string, string) (store.File, error) {
+	return store.File{}, pgx.ErrNoRows
+}
+
+func (neverThere) Insert(context.Context, store.Querier, store.File) (bool, error) { return false, nil }
+
+// TestAFirstWriteStopsTryingAPathThatComesAndGoes: the write ends in an
+// outage the caller retries rather than in a request that never answers.
+func TestAFirstWriteStopsTryingAPathThatComesAndGoes(t *testing.T) {
+	h := newHarness(t, func(o *Options) { o.Files = neverThere{o.Files} })
+	if got := code(t, h.put(t, "files/plan.md", "first")); got != api.CodeStorageUnavailable {
+		t.Errorf("a first write that never lands is %q", got)
 	}
 }
