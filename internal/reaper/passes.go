@@ -338,9 +338,9 @@ func (r *Reconciler) pruneLog(ctx context.Context, q store.Querier, f *Findings,
 	return err
 }
 
-// reconcileLedger is pass 10, and it runs last: every pass before it moves
-// bytes, and a reconciliation over a moving ledger corrects numbers that
-// were about to be right anyway.
+// reconcileLedger is pass 10, and it runs after every pass that moves bytes:
+// a reconciliation over a moving ledger corrects numbers that were about to
+// be right anyway.
 //
 // The correction is conditional on the value it read, so a correction racing
 // a live charge loses and is recomputed on the next run instead of erasing

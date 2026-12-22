@@ -93,6 +93,7 @@ func TestTheFindingKindsAreClosed(t *testing.T) {
 		"orphan_object", "orphan_candidate", "missing_bytes",
 		"trash_purged", "share_expired", "event_pruned",
 		"star_pruned", "version_pruned", "upload_aborted", "usage_corrected",
+		"unsettled_mark",
 	}
 	if got := Kinds(); !slices.Equal(got, want) {
 		t.Fatalf("the vocabulary is %v", got)
@@ -608,7 +609,7 @@ func TestDryRunReportsWhatARunWouldChange(t *testing.T) {
 	}
 	if dryFindings.Total(KindTrashPurged) == 0 || dryFindings.Total(KindStarPruned) == 0 ||
 		dryFindings.Total(KindEventPruned) == 0 || dryFindings.Total(KindUsageCorrected) == 0 ||
-		dryFindings.Total(KindOrphanObject) == 0 {
+		dryFindings.Total(KindOrphanObject) == 0 || dryFindings.Total(KindUnsettledMark) == 0 {
 		t.Fatalf("the dry run reported %v, and the fixture gives every pass something", dryFindings.Rows())
 	}
 
@@ -623,6 +624,10 @@ func TestDryRunReportsWhatARunWouldChange(t *testing.T) {
 	if len(dry.memory.Keys()) != 3 {
 		t.Fatalf("the dry run left %d keys in the bucket", len(dry.memory.Keys()))
 	}
+	if len(dry.world.unsettled) != 1 || dry.bucket.Calls(blob.MethodSetPublic) != 0 {
+		t.Fatalf("the dry run left %d objects queued and set %d marks",
+			len(dry.world.unsettled), dry.bucket.Calls(blob.MethodSetPublic))
+	}
 	if dry.world.txs != 0 {
 		t.Fatal("the dry run opened a transaction")
 	}
@@ -630,7 +635,8 @@ func TestDryRunReportsWhatARunWouldChange(t *testing.T) {
 
 // fixture gives every pass of a run something to find: a live row, a trashed
 // row past its retention, an orphan past its grace window, a star whose
-// target is gone, a log row past thirty days, and a ledger that drifted.
+// target is gone, a log row past thirty days, a ledger that drifted, and an
+// object whose public mark is still to be settled.
 func fixture(t *testing.T, i *installation) {
 	t.Helper()
 	live, trashed, orphan := object.NewID(), object.NewID(), object.NewID()
@@ -647,6 +653,7 @@ func fixture(t *testing.T, i *installation) {
 	i.world.events = append(i.world.events,
 		eventRow{id: 1, owner: aSpace, action: "put", created: aMoment.Add(-LogRetention - time.Hour)})
 	i.world.usage[aSpace] = 4096
+	i.world.unsettled = append(i.world.unsettled, live)
 }
 
 // Criterion 18 of spec 010 at the seam: every pass is idempotent, so a
@@ -663,7 +670,7 @@ func TestARunTwiceLeavesWhatOneRunLeft(t *testing.T) {
 	if len(i.memory.Keys()) != keys || len(i.world.files) != files || i.world.usage[aSpace] != usage {
 		t.Fatal("a further run changed what the runs before it left")
 	}
-	for _, kind := range []Kind{KindTrashPurged, KindOrphanObject, KindUsageCorrected, KindStarPruned} {
+	for _, kind := range []Kind{KindTrashPurged, KindOrphanObject, KindUsageCorrected, KindStarPruned, KindUnsettledMark} {
 		if third.Total(kind) != 0 {
 			t.Fatalf("a settled installation reported %v", third.Rows())
 		}
@@ -816,7 +823,7 @@ func TestThePassesAreTheTableOfSpec010(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("the reconciler runs %v; spec 010's table names %v", got, want)
 	}
-	if len(got) != 8 || retired != 2 {
-		t.Errorf("the reconciler runs %d passes with %d retired; spec 028 leaves eight and retires two", len(got), retired)
+	if len(got) != 9 || retired != 2 {
+		t.Errorf("the reconciler runs %d passes with %d retired; spec 010 has nine and retires two", len(got), retired)
 	}
 }

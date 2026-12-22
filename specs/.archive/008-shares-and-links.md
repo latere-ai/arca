@@ -9,7 +9,7 @@ depends_on:
 affects: [space/, authorizer/, internal/shares/, internal/api/, internal/store/, docs/]
 effort: large
 created: 2026-09-18
-updated: 2026-11-05
+updated: 2026-12-22
 author: changkun
 ---
 
@@ -233,6 +233,15 @@ What the implementation decided, where this spec was silent:
   `TestAWriteAgainstARevokeLeavesNothingPublic`,
   `TestALinkMadeWhileTheObjectIsReplacedStampsNothingElse` and
   `TestAnObjectReplacedWhileItClearsIsClearedToo` hold it.
+- **Amended 2026-12-22:** the ACL of content written before the one above is
+  settled by pass 11 of [[010-events-and-reaper]]. Every object a file or a
+  version named when migration `0007` ran is looked at once: a live, public
+  path's object carries the ACL, and every other object carries none. The
+  mark of a trashed object stays as it is until its path is restored or
+  gone, and is settled then. The pass holds the row a link holds, so a link
+  made or taken back meanwhile waits for it.
+  `TestStoreALinkWaitsForTheObjectBeingSettled` and
+  `TestStoreTheRunWaitsForALinkBeingMadeOrTakenBack` hold it.
 - **Amended 2026-11-05:** a store that holds no object ACLs answers
   `ErrNotSupported`, which [[003-object-store]] has a caller carry on from,
   and the create carries on: the grant is written and the row marked, and

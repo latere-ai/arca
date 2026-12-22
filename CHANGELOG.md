@@ -6,6 +6,16 @@ refused before it is pushed.
 
 ## Unreleased
 
+### Fixed
+
+- **The public mark of older content is settled with its link.** Since v0.14.2
+  the bucket's public mark follows the content a public file holds. That now
+  covers content stored before v0.14.2 too. Migration `0007_unsettled_marks`
+  queues every stored object, and the reconciler works through 500 on each run
+  in the background. The line that ends a run says how many are left, as
+  [Running the reconciler on its own](docs/operations.md#running-the-reconciler-on-its-own)
+  explains.
+
 ## v0.14.2 - 2026-12-22
 
 ### Added

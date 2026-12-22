@@ -19,7 +19,7 @@ kubectl -n arca exec deploy/arcad -- arcad check
 
 ```
 ok    bucket      arca-prod at https://s3.example, prefix arca/: wrote, read, deleted
-ok    database    PostgreSQL 18.0, schema at 0006_one_tree, clean
+ok    database    PostgreSQL 18.0, schema at 0007_unsettled_marks, clean
 ok    issuer      https://issuer.example: discovery ok, 3 keys, RS256 ES256
 fail  authorizer  https://authz.example/decide: allowed the probe resource
 ok    public-url  https://arca.example, serving under /v1: answers the version endpoint
@@ -411,10 +411,11 @@ serves.
 The reconciler removes bytes the database no longer names, reports rows
 whose bytes are missing, aborts expired upload sessions, purges trash past
 its retention, removes grants that expired that long ago, prunes stars
-whose file is gone and events older than 30 days, and corrects the usage
-counters. Those are its eight passes. It runs inside `arcad serve` every
-`ARCA_REAP_INTERVAL`, which is what a small installation wants. Every pass
-is safe to run on several replicas at once.
+whose file is gone and events older than 30 days, corrects the usage
+counters, and settles the public marks of older content. Those are its nine
+passes. It runs inside `arcad serve` every `ARCA_REAP_INTERVAL`, which is
+what a small installation wants. Every pass is safe to run on several
+replicas at once.
 
 To move it off the API replicas, patch the `arcad-reaper` Deployment to one
 replica in your overlay and set `ARCA_REAP_INTERVAL=0` on `arcad`. Exactly
@@ -427,3 +428,14 @@ To see what a pass would do without changing anything:
 ```sh
 kubectl -n arca exec deploy/arcad -- arcad reap -once -dry-run
 ```
+
+The last pass is finite. Migration `0007_unsettled_marks` queues every
+object the database names, and each run makes the public mark in the bucket
+of up to 500 of them agree with the public links on their files. The line
+that ends a run says how many it settled, `unsettled_mark_repaired`, and how
+many are left, `unsettled_mark_deferred`. With the default interval of five
+minutes that is up to 144,000 objects a day. When neither is on the line,
+the work is done. A public file in the trash keeps its place in the queue
+until it is restored or purged. From a release before v0.14.2, upgrade to
+v0.14.2 first: what an older replica writes after the migration is not in
+the queue.

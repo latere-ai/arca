@@ -44,7 +44,7 @@ import (
 // spec 010's pass table plus the two the predecessor's summary counted.
 type Kind string
 
-// The ten kinds.
+// The eleven kinds.
 const (
 	// KindOrphanObject is a key under the prefix that no row references
 	// (pass 1).
@@ -77,6 +77,11 @@ const (
 	// holding its bytes (pass 10). A healthy installation reports none: a
 	// ledger that keeps needing one has a write path that forgot its delta.
 	KindUsageCorrected Kind = "usage_corrected"
+	// KindUnsettledMark is an object whose public mark in the bucket was
+	// written before a write moved it with the path, and is still to be made
+	// to say what the rows say (pass 11). What is deferred is the queue left
+	// for the runs after this one.
+	KindUnsettledMark Kind = "unsettled_mark"
 )
 
 // kinds is the vocabulary in the order spec 018 lists it.
@@ -84,6 +89,7 @@ var kinds = []Kind{
 	KindOrphanObject, KindOrphanCandidate, KindMissingBytes,
 	KindTrashPurged, KindShareExpired, KindEventPruned,
 	KindStarPruned, KindVersionPruned, KindUploadAborted, KindUsageCorrected,
+	KindUnsettledMark,
 }
 
 // Kinds answers the closed vocabulary, in the order spec 018 lists it.
@@ -189,7 +195,7 @@ type Metrics interface {
 
 // Pass is a reconciliation pass over a table another package owns.
 //
-// Two of spec 010's eight passes read tables another package owns: the
+// Two of spec 010's nine passes read tables another package owns: the
 // upload sessions of spec 007 and the grants of spec 008. Each arrives as an
 // implementation of this interface, built by the package that owns its
 // table and given to the reconciler here; a pass the reconciler was not
@@ -303,7 +309,7 @@ func (r *Reconciler) Loop(ctx context.Context, interval time.Duration) {
 
 // Run executes the passes once, in the order spec 010 numbers them, and
 // answers what they found. The numbers are spec 010's and are not reused:
-// passes 3 and 6 were retired by spec 028, so eight run.
+// passes 3 and 6 were retired by spec 028, so nine run.
 //
 // Every pass runs. A pass that fails is collected and the run is reported as
 // a failure, because the passes are independent and a bucket that is down
@@ -355,6 +361,7 @@ func (r *Reconciler) passes() []pass {
 		{8, "stale stars", r.pruneStars},
 		{9, "log retention", r.pruneLog},
 		{10, "ledger reconciliation", r.reconcileLedger},
+		{11, "public marks", r.settleMarks},
 	}
 }
 

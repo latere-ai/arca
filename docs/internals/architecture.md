@@ -182,12 +182,13 @@ release pipeline's smoke script.
 
 ## The schema
 
-Six forward-only migrations under `internal/store/migrations`, applied by
+Seven forward-only migrations under `internal/store/migrations`, applied by
 `arcad migrate` through `latere.ai/x/pkg/pgxmigrate`. A server refuses to
 start against a database behind its own migrations, and readiness fails
 while the schema is behind. The sixth, `0006_one_tree`, moves rows and
 drops two tables, and [operations](../operations.md#the-one-tree-migration)
-says what that means for an upgrade.
+says what that means for an upgrade. The seventh, `0007_unsettled_marks`,
+fills a queue the reconciler's last pass empties.
 
 | Table | What a row is |
 |---|---|
@@ -198,6 +199,7 @@ says what that means for an upgrade.
 | `upload_sessions` | an open multipart upload: the object id it will land at, the store's upload id, the declared size, and its expiry |
 | `shares` | a grant: owner, path prefix, grantee kind (`subject`, `link`, or `public`), grantee or token, permission, status, and expiry. Constraints keep a token grant at `read` |
 | `space_usage` | the bytes one space holds |
+| `unsettled_marks` | an object whose public mark in the bucket the reconciler has still to settle, and when a run last left it. Nothing adds to it, and an empty table is a finished queue. A row keeps no object alive |
 | `events` | the log: owner, path, action, actor, detail, and time, with a serial id that is the cursor |
 
 ## Uploads
@@ -313,7 +315,7 @@ seams `cmd/arcad` binds:
 
 ## The reconciler
 
-`internal/reaper` runs eight passes in order. Every pass is idempotent and
+`internal/reaper` runs nine passes in order. Every pass is idempotent and
 conditional on the state it read, so several replicas may run it at once
 without a lease. A pass that fails does not stop the run; the run reports
 failure at the end.
@@ -328,12 +330,13 @@ failure at the end.
 | 8 | prunes stars whose file no longer exists at all |
 | 9 | prunes events older than 30 days |
 | 10 | recomputes `space_usage` and corrects rows that disagree |
+| 11 | takes up to 500 objects off `unsettled_marks` and makes the public-read ACL of each say what the rows say, one transaction per object, with the row that names it held across the one bucket call |
 
 The numbers are the design record's. Passes 3 and 6 are retired, and
 their numbers are not reused.
 
 `arcad serve` runs the passes every `ARCA_REAP_INTERVAL`, and `arcad reap`
-runs the same eight as a process of its own. `-dry-run` reports every
+runs the same nine as a process of its own. `-dry-run` reports every
 finding and changes nothing. Each finding is counted on
 `arca_reaper_findings_total{kind, action}`.
 

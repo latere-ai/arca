@@ -32,6 +32,12 @@ type world struct {
 	stars    []starRow
 	events   []eventRow
 	usage    map[string]int64
+	// unsettled is the queue of pass 11, the objects never tried first.
+	unsettled []object.ID
+	// claimed is what another reconciler holds of it.
+	claimed []object.ID
+	// lapsed is every path whose last public link has expired.
+	lapsed []string
 	// ungranted is every path whose grants were removed.
 	ungranted []string
 
@@ -51,6 +57,7 @@ type fileRow struct {
 	id          object.ID
 	size        int64
 	deleted     *time.Time
+	public      bool
 }
 
 type starRow struct{ owner, path string }
@@ -98,6 +105,22 @@ func (w *world) Exec(_ context.Context, sql string, args ...any) (pgconn.Command
 	case strings.Contains(sql, "DELETE FROM shares"):
 		w.ungranted = append(w.ungranted, args[1].(string))
 		return pgconn.NewCommandTag("DELETE 1"), nil
+	case strings.Contains(sql, "SELECT FROM file_versions WHERE object_id"):
+		n := 0
+		for _, v := range w.versions {
+			if v.id == args[0].(object.ID) {
+				n++
+			}
+		}
+		return pgconn.NewCommandTag(fmt.Sprintf("SELECT %d", n)), nil
+	case strings.Contains(sql, "UPDATE unsettled_marks SET tried_at"):
+		id := args[0].(object.ID)
+		w.unsettled = append(slices.DeleteFunc(w.unsettled, func(u object.ID) bool { return u == id }), id)
+		return pgconn.NewCommandTag("UPDATE 1"), nil
+	case strings.Contains(sql, "DELETE FROM unsettled_marks"):
+		n := len(w.unsettled)
+		w.unsettled = slices.DeleteFunc(w.unsettled, func(u object.ID) bool { return len(args) == 0 || u == args[0] })
+		return pgconn.NewCommandTag(fmt.Sprintf("DELETE %d", n-len(w.unsettled))), nil
 	case strings.Contains(sql, "DELETE FROM events"):
 		before := args[0].(time.Time)
 		n := len(w.events)
@@ -128,6 +151,15 @@ func (w *world) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
 		return row{values: []any{w.referenced(id)}}
 	case strings.Contains(sql, "count(*) FROM files WHERE deleted_at"):
 		return row{values: []any{len(w.trashed(args[0].(time.Time)))}}
+	case strings.Contains(sql, "count(*) FROM unsettled_marks"):
+		return row{values: []any{len(w.unsettled)}}
+	case strings.Contains(sql, "FROM unsettled_marks WHERE object = $1 FOR UPDATE SKIP LOCKED"):
+		if id := args[0].(object.ID); slices.Contains(w.unsettled, id) && !slices.Contains(w.claimed, id) {
+			return row{values: []any{id}}
+		}
+		return row{err: pgx.ErrNoRows}
+	case strings.Contains(sql, "bool_and"):
+		return row{values: []any{slices.Contains(w.lapsed, args[1].(string))}}
 	case strings.Contains(sql, "count(*) FROM stars"):
 		return row{values: []any{len(w.staleStars())}}
 	case strings.Contains(sql, "count(*) FROM events"):
@@ -155,6 +187,20 @@ func (w *world) Query(_ context.Context, sql string, args ...any) (pgx.Rows, err
 		return nil, err
 	}
 	switch {
+	case strings.Contains(sql, "SELECT object FROM unsettled_marks"):
+		out := &rows{}
+		for _, id := range w.unsettled[:min(len(w.unsettled), args[0].(int))] {
+			out.add(id)
+		}
+		return out, nil
+	case strings.Contains(sql, "FROM files WHERE object_id = $1 FOR UPDATE"):
+		out := &rows{}
+		for _, f := range w.files {
+			if f.id == args[0].(object.ID) {
+				out.add(f.owner, f.path, f.public, f.deleted != nil)
+			}
+		}
+		return out, nil
 	case strings.Contains(sql, "SELECT owner, object_id FROM files"):
 		return w.walk(w.files, args[0].(string)), nil
 	case strings.Contains(sql, "SELECT owner, object_id FROM file_versions"):

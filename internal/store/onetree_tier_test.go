@@ -29,16 +29,22 @@ import (
 // beforeOneTree is the last migration before the one under test.
 const beforeOneTree = 5
 
-// seededAtFive opens a database with a schema of its own holding migrations
-// 0001 through 0005 and nothing later, and answers the pool and the
-// connection string the rest is applied through.
+// seededAtFive is seededAt for the migration of this file.
 func seededAtFive(t *testing.T) (*DB, string) {
+	t.Helper()
+	return seededAt(t, "onetree", beforeOneTree)
+}
+
+// seededAt opens a database with a schema of its own, named after the case,
+// holding the migrations up to and including version and nothing later, and
+// answers the pool and the connection string the rest is applied through.
+func seededAt(t *testing.T, name string, version uint) (*DB, string) {
 	t.Helper()
 	url, reason := stackDatabase()
 	if reason != "" {
 		t.Skip(reason)
 	}
-	schema := fmt.Sprintf("onetree_%d_%d", time.Now().UnixNano(), os.Getpid())
+	schema := fmt.Sprintf("%s_%d_%d", name, time.Now().UnixNano(), os.Getpid())
 	admin, err := Open(t.Context(), url)
 	if err != nil {
 		t.Fatalf("open the database: %v", err)
@@ -61,7 +67,7 @@ func seededAtFive(t *testing.T) (*DB, string) {
 	})
 
 	scoped := withSearchPath(url, schema)
-	if err := MigrateTo(scoped, beforeOneTree); err != nil {
+	if err := MigrateTo(scoped, version); err != nil {
 		t.Fatal(err)
 	}
 	db, err := Open(t.Context(), scoped)

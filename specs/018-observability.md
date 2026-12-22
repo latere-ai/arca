@@ -14,7 +14,7 @@ depends_on:
 affects: [internal/metrics/, internal/config/, internal/api/, internal/blob/, internal/store/, internal/auth/, internal/events/, internal/files/, internal/uploads/, internal/workspaces/, internal/reaper/, cmd/arcad/, tools/rules/, deploy/base/prometheusrule.yaml, .github/workflows/verify.yml]
 effort: medium
 created: 2026-09-18
-updated: 2026-10-12
+updated: 2026-12-22
 author: changkun
 ---
 
@@ -308,16 +308,20 @@ member per thing the reconciler of
 [[010-events-and-reaper]] can find: `orphan_object`,
 `orphan_candidate`, `missing_bytes`, `trash_purged`, `share_expired`,
 `event_pruned`, `star_pruned`, `version_pruned`, `upload_aborted`,
-`usage_corrected`.
+`usage_corrected`, `unsettled_mark`.
 `usage_corrected` is pass 10's finding, a space whose ledger row
 disagreed with the rows holding its bytes, and a healthy installation
 reports none. `missing_bytes` is
 the finding of invariant 2, a row whose object the bucket does not
-hold, and it is the one a human always reads.
+hold, and it is the one a human always reads. `unsettled_mark` is pass
+11's, and its three actions describe a queue that only shrinks: `found` is
+its length when the run started, `repaired` what the run settled, and
+`deferred` what is left for later runs.
 
-The vocabulary is ten members. It was thirteen until [028-one-tree](.archive/028-one-tree.md)
+The vocabulary is eleven members. It was thirteen until [028-one-tree](.archive/028-one-tree.md)
 retired passes 3 and 6 of [[010-events-and-reaper]]: `workspace_purged`
-and `file_purged` were pass 6's, and `lease_expired` was pass 3's.
+and `file_purged` were pass 6's, and `lease_expired` was pass 3's. Pass 11
+brought `unsettled_mark` on 2026-12-22.
 
 **Usage is sampled per space and published in aggregate.** The reaper
 reads the ledger once per run and, for every space, observes its bytes

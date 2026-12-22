@@ -8,7 +8,7 @@ depends_on:
 affects: [internal/store/, internal/store/migrations/, cmd/arcad/, .lateregate.yaml]
 effort: large
 created: 2026-09-18
-updated: 2026-10-12
+updated: 2026-12-22
 author: changkun
 ---
 
@@ -225,6 +225,7 @@ not claim one number.
 | `0004_workspaces.up.sql` | `workspaces`, `workspace_attachments` | [[009-workspaces]] |
 | `0005_usage_events.up.sql` | `space_usage`, `events` | [[010-events-and-reaper]] |
 | `0006_one_tree.up.sql` | nothing: moves every object of the second plane into a folder under `files/`, carries what keys on its paths, and drops `workspace_attachments` and `workspaces` | [[028-one-tree]] |
+| `0007_unsettled_marks.up.sql` | `unsettled_marks`, filled once with every object id `files` and `file_versions` hold: the objects whose public mark pass 11 has still to settle | [[010-events-and-reaper]] |
 
 **Amended 2026-10-12 ([[028-one-tree]]).** `0006_one_tree.up.sql` is the
 first migration that drops a table. It is forward only like every other:
@@ -292,7 +293,12 @@ Four rules the query layer holds to:
    `latere.ai/x/pkg/pagination`. A cursor is the last value of it.
 4. A transaction holds no bucket call. Bytes move before the
    transaction opens on a write and after it commits on a delete
-   (invariant 1), so a slow bucket never holds a row lock.
+   (invariant 1), so a slow bucket never holds a row lock. **Amended
+   2026-12-22:** pass 11 of [[010-events-and-reaper]] is the one
+   exception. It sets the ACL of an object while it holds the row that
+   names it, because the row is what the ACL is decided from and nothing
+   reads the ACL again. It holds one object's row for one call of at most
+   ten seconds, and never a second object's.
 
 ### The interface in internal/store
 
@@ -364,6 +370,11 @@ pool sizing ([[016-release-and-installation]]); the wire ([[013-api]]).
 | 9 | The `depcheck` allow list names every package this spec adds | `go tool lateregate` |
 
 ## Outcome
+
+**Amended 2026-12-22.** `0007_unsettled_marks.up.sql` is the seventh
+migration, so a migrated database holds nine tables. Its column is `object`
+and not `object_id`: a row there keeps no object's bytes alive, and
+`ObjectReferenced` does not read it.
 
 **Amended 2026-10-12 by [[028-one-tree]].** Six migrations are in the
 tree. `0006_one_tree.up.sql` folds the second plane into `files/` and

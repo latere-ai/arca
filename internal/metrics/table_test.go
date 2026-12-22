@@ -239,11 +239,11 @@ func names(rows []row) []string {
 	return out
 }
 
-// TestFindingKindsAreTheSpecsTen is the other half of criterion 1 for the
+// TestFindingKindsAreTheSpecsEleven is the other half of criterion 1 for the
 // one vocabulary spec 018 writes as a paragraph rather than in a cell. It
 // was thirteen until spec 028 retired the two passes whose findings the
 // other three were.
-func TestFindingKindsAreTheSpecsTen(t *testing.T) {
+func TestFindingKindsAreTheSpecsEleven(t *testing.T) {
 	data, err := os.ReadFile(spec(t))
 	if err != nil {
 		t.Fatal(err)
@@ -275,8 +275,8 @@ func TestFindingKindsAreTheSpecsTen(t *testing.T) {
 	if !slices.Equal(found, FindingKinds()) {
 		t.Errorf("the spec names %v and the table names %v", found, FindingKinds())
 	}
-	if len(FindingKinds()) != 10 {
-		t.Errorf("the vocabulary has %d members, and spec 028 left ten", len(FindingKinds()))
+	if len(FindingKinds()) != 11 {
+		t.Errorf("the vocabulary has %d members, and spec 018 has eleven", len(FindingKinds()))
 	}
 }
 

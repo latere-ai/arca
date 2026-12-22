@@ -9,7 +9,7 @@ depends_on:
 affects: [authorizer/, internal/events/, internal/reaper/, internal/api/, cmd/arcad/, docs/]
 effort: large
 created: 2026-09-18
-updated: 2026-10-12
+updated: 2026-12-22
 author: changkun
 ---
 
@@ -440,6 +440,7 @@ what each failure leaves behind.
 | 8 | stale stars | a star whose path has no live `files` row | deletes it ([005-files](.archive/005-files.md)) |
 | 9 | log retention | an event older than thirty days | deletes it |
 | 10 | ledger reconciliation | a `space_usage` row that differs from the sum over the rows that hold the bytes | corrects the row and reports the difference |
+| 11 | public marks | an object queued in `unsettled_marks`, whose public mark in the bucket was written before a write moved it with the path | puts the ACL on when a live, public path names the object and takes it off otherwise, then takes the object out of the queue ([008-shares-and-links](.archive/008-shares-and-links.md)) |
 
 Pass 1 is invariant 1's cleanup: a put writes the bucket first, so a
 crash between the two stores leaves bytes nothing points at. The
@@ -465,11 +466,34 @@ large subtree costs a number of calls proportional to the keys over a
 thousand. Each applies its delta to the ledger in the transaction that
 removes the rows, so pass 10 has nothing to correct after a healthy run.
 
-Pass 10 runs last, because every pass before it moves bytes and a
+Pass 10 runs after every pass that moves bytes, because a
 reconciliation over a moving ledger corrects numbers that were about to
 be right anyway. It reads and writes one row per space, so it is the one
 pass whose cost grows with the number of spaces rather than with the
 work the installation did.
+
+Pass 11 works through a queue that nothing adds to. Migration
+`0007_unsettled_marks.up.sql` fills it once with every object a file or a
+version names, because no row says which of them carries the ACL, and an
+empty table means the work is done. A run takes at most 500 objects, the
+ones not tried yet first, and leaves the rest to the runs after it. Its
+finding is `unsettled_mark`: `found` is the length of the queue, `repaired`
+what the run settled and `deferred` what is left, so the run's line and the
+metric both say how far it is.
+
+Each object is settled in a transaction of its own. It holds the object's
+row in the queue, then the `files` row that names the object, or the
+`file_versions` row when none does, so a write, a restore or a link that
+would change the answer waits until the ACL is on or off, and reads the
+rows as they are then. Three objects are left for a later run: one that a
+public path in the trash names, whose mark stays as it is until the path is
+restored or gone; one whose last public link has expired, which pass 7
+clears; and one that a restore made current while the pass took its locks.
+An object the bucket does not hold has no mark to take off, and a bucket
+that holds no object ACLs empties the queue at once. Any other refusal
+leaves the object queued, behind the ones not tried yet, and is a warning
+in the log; after ten of them the run stops asking. The pass appends no
+event, as pass 7 appends none.
 
 Each pass counts what it found and what it changed, appends a `reap`
 event when it changed anything in a space, and reports through the
@@ -499,6 +523,10 @@ crashed holder stops housekeeping for everyone. Pass 10 is the one pass
 that has to be told this: it writes the recomputed value only where the
 row still holds the value it read, so a correction racing a live charge
 loses and is recomputed on the next run instead of erasing the charge.
+Pass 11 is the one that takes a lock, because what it settles is in the
+bucket and no statement can make that conditional: it claims an object with
+`FOR UPDATE SKIP LOCKED`, so two replicas share the queue and never wait
+for each other.
 
 ### What arrives from Drive
 
@@ -569,9 +597,23 @@ restore, which read this spec's numbers but are their own surface
 | 18 | Every pass is idempotent, and two reapers running together produce the same end state as one | a test that runs the sequence twice and concurrently |
 | 19 | `-dry-run` changes nothing in either store, and reports the same findings for every pass. The exception this row named, pass 3, is retired | `TestDryRunReportsWhatARunWouldChange` in `internal/reaper`, one fixture run dry and live with the found counts held equal |
 | 20 | `ARCA_REAP_INTERVAL` of `0` leaves `serve` with no reaper loop, and `arcad reap -once` runs one sequence and exits 0 | `cmd/arcad` test |
+| 21 | Every queued object ends public when a live, public path names it and private otherwise, whatever write, restore or link lands while it is settled; a refused bucket call keeps it queued, and a run after the last finds nothing | store-tier tests against Postgres |
 
 
 ## Outcome
+
+**Amended 2026-12-22.** Pass 11 and its finding `unsettled_mark` joined the
+table, with migration `0007_unsettled_marks.up.sql`, so the reconciler runs
+nine passes. Criterion 21 is proved by `TestStoreTheQueueSettlesEveryMark`,
+`TestStoreAnObjectInTheTrashWaitsForItsPath`,
+`TestStoreALinkWaitsForTheObjectBeingSettled`,
+`TestStoreTheRunWaitsForALinkBeingMadeOrTakenBack`,
+`TestStoreAnObjectBeingRestoredIsLeftForTheNextRun`,
+`TestStoreTwoRunsShareTheQueue`,
+`TestStoreARefusedMarkStaysQueued` and
+`TestStoreADryRunLeavesTheQueue` in `internal/reaper`, and by
+`TestStoreTheQueueHoldsEveryObjectARowNames` in `internal/store` for the
+migration.
 
 **Amended 2026-10-12 by [028-one-tree](.archive/028-one-tree.md).** The event table is nine
 actions and the reconciler runs eight passes: 3 and 6 are retired and

@@ -75,6 +75,7 @@ var reapKinds = []string{
 	"orphan_object", "orphan_candidate", "missing_bytes",
 	"trash_purged", "share_expired", "event_pruned",
 	"star_pruned", "version_pruned", "upload_aborted", "usage_corrected",
+	"unsettled_mark",
 }
 
 func TestEventDetailIsMetadataOnly(t *testing.T) {
