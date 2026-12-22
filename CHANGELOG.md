@@ -6,6 +6,11 @@ refused before it is pushed.
 
 ## Unreleased
 
+### Fixed
+
+- **A version deleted while it is being read answers `404`.** The read had
+  answered `500` when the version went between its two halves.
+
 ## v0.14.3 - 2026-12-22
 
 ### Fixed

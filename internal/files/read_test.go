@@ -4,11 +4,14 @@
 package files
 
 import (
+	"context"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
 
 	"latere.ai/x/arca/internal/api"
+	"latere.ai/x/arca/internal/blob"
 )
 
 func TestAReadAtOrBelowTheInlineSizeStreamsAndOneAboveItRedirects(t *testing.T) {
@@ -154,6 +157,67 @@ func TestARowWhoseBytesAreMissingIsAFaultAndNeverAMissingObject(t *testing.T) {
 		if strings.Contains(w.Body.String(), leak) {
 			t.Errorf("the answer names %q:\n%s", leak, w.Body)
 		}
+	}
+}
+
+// beforeGet is a bucket that runs one function ahead of the next read of
+// bytes, which is a delete landing between the row and the bytes it names.
+type beforeGet struct {
+	blob.Store
+	run func()
+}
+
+func (b *beforeGet) Get(ctx context.Context, key string) (io.ReadCloser, blob.Object, error) {
+	if run := b.run; run != nil {
+		b.run = nil
+		run()
+	}
+	return b.Store.Get(ctx, key)
+}
+
+// TestAVersionThatGoesWhileItIsReadIsMissing: a version is deleted after a
+// read found its row and before the read has its bytes. It is a version that
+// is not there, whole, whatever the number names by then. One whose row is
+// still there without its bytes stays a fault.
+func TestAVersionThatGoesWhileItIsReadIsMissing(t *testing.T) {
+	const path = "files/plan.md"
+	bucket := &beforeGet{}
+	h := newHarness(t, func(o *Options) { bucket.Store, o.Bucket = o.Bucket, bucket })
+	remove := func(n string) {
+		if w := h.call(t, http.MethodDelete, h.object(path)+"?version="+n, nil); w.Code != http.StatusNoContent {
+			t.Errorf("the delete of version %s answered %d: %s", n, w.Code, w.Body)
+		}
+	}
+	for name, meanwhile := range map[string]func(){
+		"deleted":                 func() { remove("1") },
+		"deleted and numbered on": func() { remove("1"); h.seed(t, path, "third") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			h.seed(t, path, "first")
+			h.seed(t, path, "second")
+			bucket.run = meanwhile
+			w := h.call(t, http.MethodGet, h.object(path)+"?version=1&download=1", nil)
+			if w.Code != http.StatusNotFound || code(t, w) != api.CodeNotFound {
+				t.Errorf("the read answered %d: %s", w.Code, w.Body)
+			}
+			for _, header := range []string{api.HeaderETag, api.HeaderContentDisposition} {
+				if got := w.Header().Get(header); got != "" {
+					t.Errorf("the answer carries %s %q of a content it does not", header, got)
+				}
+			}
+			if w := h.call(t, http.MethodDelete, h.object(path)+"?permanent=1", nil); w.Code != http.StatusNoContent {
+				t.Fatalf("the path was not emptied: %d", w.Code)
+			}
+		})
+	}
+
+	first := h.seed(t, path, "first")
+	h.seed(t, path, "second")
+	if err := h.objects.Delete(t.Context(), first.ObjectID.Key("arca/")); err != nil {
+		t.Fatal(err)
+	}
+	if w := h.call(t, http.MethodGet, h.object(path)+"?version=1", nil); w.Code != http.StatusInternalServerError {
+		t.Errorf("a version whose bytes are missing answered %d: %s", w.Code, w.Body)
 	}
 }
 

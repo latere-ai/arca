@@ -9,7 +9,7 @@ depends_on:
 affects: [internal/files/, internal/api/, internal/store/, internal/config/, cmd/arcad/, test/e2e/]
 effort: large
 created: 2026-09-18
-updated: 2026-10-18
+updated: 2026-12-22
 author: changkun
 ---
 
@@ -415,6 +415,11 @@ version and then finds none, and a restore whose version left the list is
 `404 not_found` and changes nothing.
 `TestStoreAPruneWaitsForTheRestoreOfItsVersion` and
 `TestARestoreOfAVersionThatIsGoneChangesNothing` hold it.
+
+**Amended 2026-12-22:** a version deleted after a read found its row and
+before the read has its bytes is `404 not_found`: the read looks at the row
+again, and only a row that is still there without its bytes is a fault.
+`TestAVersionThatGoesWhileItIsReadIsMissing` holds it.
 
 Retention is the newest 10 versions per path and nothing older than 30
 days, whichever trims first, applied by

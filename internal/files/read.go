@@ -158,7 +158,7 @@ func (s *Service) serve(w http.ResponseWriter, r *http.Request, t Target, row st
 		s.presign(w, r, row.ObjectID, t.Path, download)
 		return nil
 	}
-	s.answer(w, r, row.ObjectID, row.SizeBytes, row.ContentType, t.Path, download)
+	s.answer(w, r, row.ObjectID, row.SizeBytes, row.ContentType, t.Path, download, nil)
 	return nil
 }
 
@@ -194,7 +194,15 @@ func (s *Service) readVersion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	api.SetETag(w, v.Checksum)
-	s.answer(w, r, v.ObjectID, v.SizeBytes, v.ContentType, t.Path, download)
+	s.answer(w, r, v.ObjectID, v.SizeBytes, v.ContentType, t.Path, download, func() error {
+		now, err := s.version(ctx, t, n)
+		if err == nil && now.ObjectID != v.ObjectID {
+			// The number is another content's by now, and the one this read
+			// found is gone.
+			return api.Refuse(api.CodeNotFound, "%q has no version %d", t.Path, n)
+		}
+		return err
+	})
 }
 
 // answer is the size rule of spec 005 applied to one object: the bytes at or
@@ -208,7 +216,9 @@ func (s *Service) readVersion(w http.ResponseWriter, r *http.Request) {
 // A download is an attachment under the path's last segment at every size:
 // the streamed answer carries the disposition, and the redirect asks the
 // bucket for the same one.
-func (s *Service) answer(w http.ResponseWriter, r *http.Request, id object.ID, size int64, media, path string, download bool) {
+//
+// gone is stream's.
+func (s *Service) answer(w http.ResponseWriter, r *http.Request, id object.ID, size int64, media, path string, download bool, gone func() error) {
 	wants, err := mode(r)
 	if err != nil {
 		api.WriteError(w, r, err)
@@ -218,7 +228,7 @@ func (s *Service) answer(w http.ResponseWriter, r *http.Request, id object.ID, s
 		if download {
 			w.Header().Set(api.HeaderContentDisposition, api.Attachment(lastSegment(path)))
 		}
-		s.stream(w, r, id.Key(s.cfg.BucketPrefix), media, size)
+		s.stream(w, r, id.Key(s.cfg.BucketPrefix), media, size, gone)
 		return
 	}
 	s.presign(w, r, id, path, download)
@@ -250,11 +260,24 @@ func (s *Service) presign(w http.ResponseWriter, r *http.Request, id object.ID, 
 // telling, and it answers 500 and never 404: invariant 2 of spec 001 says
 // the database decides existence, so an object that exists and cannot be
 // read is a fault and a finding for the reaper's second pass.
-func (s *Service) stream(w http.ResponseWriter, r *http.Request, key, media string, size int64) {
+//
+// gone, where a caller gives one, reads the row again before a missing key is
+// called that fault: a version can be deleted between the read of its row and
+// the read of its bytes. The error it answers is the request's, without the
+// headers of the content that is not there.
+func (s *Service) stream(w http.ResponseWriter, r *http.Request, key, media string, size int64, gone func() error) {
 	ctx := r.Context()
 	body, held, err := s.bucket.Get(ctx, key)
 	if err != nil {
 		if errors.Is(err, blob.ErrNotFound) {
+			if gone != nil {
+				if err := gone(); err != nil {
+					w.Header().Del(api.HeaderETag)
+					w.Header().Del(api.HeaderContentDisposition)
+					api.WriteError(w, r, err)
+					return
+				}
+			}
 			slog.ErrorContext(ctx, "files: a row names bytes the bucket does not hold", "error", err)
 			api.WriteError(w, r, api.Refuse(api.CodeInternal, ""))
 			return
