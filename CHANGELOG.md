@@ -72,6 +72,10 @@ refused before it is pushed.
   ran.** Its parts had stayed in the bucket, where no later run could find
   them.
 
+- **`ARCA_MAX_UPLOAD_BYTES` holds for the object an upload assembles.** A
+  completion above it answers `413 object_too_large`, and its content is
+  removed and not charged.
+
 ## v0.14.1 - 2026-12-11
 
 ### Changed

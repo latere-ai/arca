@@ -125,7 +125,9 @@ tree made another reading better:
   down.
 - A declared size of zero or less is `invalid_field`, and one over the part
   cap is `too_many_parts`, both read before anything opens, so a refused
-  session opens no multipart.
+  session opens no multipart. **Amended 2026-12-22:** a completion holds the
+  assembled size to `ARCA_MAX_UPLOAD_BYTES` too, and refuses one above it
+  with `object_too_large`, leaving no object, no session and no charge.
 - A session id that is not an identifier at all reads as a session that does
   not exist, so a client sending a word learns what a client sending
   somebody else's session learns. Until `eee80ec` the two answers differed

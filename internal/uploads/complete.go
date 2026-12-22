@@ -95,6 +95,14 @@ func (s *Service) complete(w http.ResponseWriter, r *http.Request) {
 		api.WriteError(w, r, fault(ctx, "read the assembled object", err))
 		return
 	}
+	// The size declared at create was held to the installation's limit, and
+	// the size the store assembled is held to the same one.
+	if accepted := s.content.Config().MaxUploadBytes; stored.Size > accepted {
+		s.refused(ctx, held)
+		api.WriteError(w, r, api.Refuse(api.CodeObjectTooLarge,
+			"the parts assembled to %d bytes and this server accepts %d", stored.Size, accepted))
+		return
+	}
 
 	// The declared size was a promise and the head is the fact, so the space
 	// is charged the difference and the row records what the store holds. The
@@ -124,14 +132,11 @@ func (s *Service) complete(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		// A completion the caller's own request refused will not come back,
-		// so the session goes, and the assembled object with it unless a row
-		// names it: another completion of the same session may have written
-		// one. The session goes first, because its row names the object too.
-		// A store that failed will come back, so both stay and the retry
-		// resumes from the row write rather than from a part.
+		// so what it assembled goes. A store that failed will come back, so
+		// the session and the object stay and the retry resumes from the row
+		// write rather than from a part.
 		if files.Caused(err) {
-			s.give(ctx, held)
-			s.content.DropUnreferenced(ctx, held.ObjectID)
+			s.refused(ctx, held)
 		}
 		api.WriteError(w, r, err)
 		return
@@ -157,6 +162,15 @@ func (s *Service) complete(w http.ResponseWriter, r *http.Request) {
 	}
 	api.SetETag(w, out.File.Checksum)
 	httpjson.Write(w, status, s.content.Render(out.File))
+}
+
+// refused ends a refused completion: the session goes, and the assembled
+// object with it unless a row names it, because another completion of the same
+// session may have written one. The session goes first, because its row names
+// the object too.
+func (s *Service) refused(ctx context.Context, held store.Session) {
+	s.give(ctx, held)
+	s.content.DropUnreferenced(ctx, held.ObjectID)
 }
 
 // parcels reads the part list. Every part needs a number from one upward and

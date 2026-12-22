@@ -202,6 +202,34 @@ func TestACompletionPastTheAnswersLimitIsRefusedAndTheObjectGoes(t *testing.T) {
 	}
 }
 
+// TestAnUploadLargerThanTheServerAcceptsIsRefusedAtCompletion: the declared
+// size is a promise, so the size the store assembled is held to the same
+// limit, and a refused upload leaves no bytes, no session and no charge.
+func TestAnUploadLargerThanTheServerAcceptsIsRefusedAtCompletion(t *testing.T) {
+	h := newHarness(t, func(o *Options) { o.Config.MaxUploadBytes = 16 })
+	session := h.open(t, "files/video/keynote.mp4", 1)
+	key := h.sessions(t, session.ID).ObjectID.Key("arca/")
+	etag := h.upload(t, session, 1, "more than the sixteen bytes this server accepts")
+	if got := code(t, h.finish(t, session, []string{etag})); got != api.CodeObjectTooLarge {
+		t.Fatalf("an upload above the server's limit is %q", got)
+	}
+	if _, err := h.objects.Head(t.Context(), key); !errors.Is(err, blob.ErrNotFound) {
+		t.Errorf("the bytes of a refused upload answer %v, want them gone", err)
+	}
+	if _, held := h.store.sessions[session.ID]; held {
+		t.Error("a refused upload keeps its session")
+	}
+	if used := h.store.usage[h.owner]; used != 0 {
+		t.Errorf("a refused upload leaves %d bytes charged", used)
+	}
+
+	// An upload of exactly the limit is one the server accepts.
+	exact := h.open(t, "files/video/short.mp4", 1)
+	if w := h.finish(t, exact, []string{h.upload(t, exact, 1, "sixteen bytes ok")}); w.Code != http.StatusCreated {
+		t.Errorf("an upload of exactly the limit answers %d: %s", w.Code, w.Body)
+	}
+}
+
 func TestTheConditionalWriteContractIsTheSameAtCompletionAsAtAPut(t *testing.T) {
 	h := newHarness(t)
 	// A create-only completion onto a path a live row holds is refused
