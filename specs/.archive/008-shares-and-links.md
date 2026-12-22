@@ -599,6 +599,14 @@ grantee ([[010-events-and-reaper]]).
 
 ## Outcome
 
+**Amended 2026-12-22.** A grant or link on exactly the path of an object
+goes with the object when it leaves for good: by a permanent delete, by
+emptying the trash, or by the reaper's trash pass, in the transaction that
+removes the row (`store.Shares.DeletePath`). It stays while the object is in
+the trash, and it stays when its path is also a folder that still holds
+objects. `TestStoreAPermanentDeleteTakesTheGrantsOnThePath` and
+`TestPassFiveTakesTheHistoryWithThePath` hold it.
+
 **Amended 2026-10-12 by [[028-one-tree]].** A grant's prefix is a path
 under `files/`; the workspace reading of a grant and its attach rungs are
 gone with the plane. The listing queries take an answer's omitted

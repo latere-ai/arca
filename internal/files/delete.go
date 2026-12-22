@@ -154,8 +154,8 @@ func (s *Service) hold(ctx context.Context, q store.Querier, t Target, pre api.P
 	}
 }
 
-// purge removes the row and its history, then the bytes of both. Rows go
-// first, so a failure between the two leaves bytes the reaper finds and
+// purge removes the row, its history and the grants and links on exactly its
+// path, then the bytes of the first two. Rows go first, so a failure between the two leaves bytes the reaper finds and
 // never a row whose object is gone (spec 001, invariant 1).
 func (s *Service) purge(ctx context.Context, t Target, pre api.Precondition) error {
 	var gone []object.ID
@@ -179,6 +179,9 @@ func (s *Service) purge(ctx context.Context, t Target, pre api.Precondition) err
 		for _, v := range history {
 			freed += v.SizeBytes
 			gone = append(gone, v.ObjectID)
+		}
+		if _, err := s.shares.DeletePath(ctx, q, t.Owner, t.Path); err != nil {
+			return fault(ctx, "remove the grants on the path", err)
 		}
 		if _, err := s.ledger.Release(ctx, q, t.Owner, freed); err != nil {
 			return fault(ctx, "record what the space holds", err)

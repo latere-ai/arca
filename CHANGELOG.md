@@ -41,6 +41,12 @@ refused before it is pushed.
   no route left to read or delete them, unlike those of a file deleted
   permanently.
 
+- **What was shared on a file goes when the file is gone for good.** A
+  permanent delete, an emptied trash, and the end of the trash retention now
+  remove the grants and links on the file's own path, as a permanent folder
+  delete already did. A file in the trash keeps them until then, and a share
+  on a folder that still holds files stays.
+
 ## v0.14.1 - 2026-12-11
 
 ### Changed

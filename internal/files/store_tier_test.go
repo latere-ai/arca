@@ -532,6 +532,53 @@ func TestStoreTheVersionsAndTheTrashRoundTripAgainstBothStores(t *testing.T) {
 	}
 }
 
+// TestStoreAPermanentDeleteTakesTheGrantsOnThePath: once an object is gone
+// for good the next one written at its path is covered by no grant its owner
+// gave for the first, whichever way the first one left. A grant on a folder
+// above stays, and so does one on a path that is also a folder with objects.
+func TestStoreAPermanentDeleteTakesTheGrantsOnThePath(t *testing.T) {
+	for name, remove := range map[string]func(t *testing.T, h *harness, path string){
+		"a permanent delete": func(t *testing.T, h *harness, path string) {
+			if w := h.call(t, http.MethodDelete, h.object(path)+"?permanent=1", nil); w.Code != http.StatusNoContent {
+				t.Fatalf("the delete answered %d: %s", w.Code, w.Body)
+			}
+		},
+		"an emptied trash": func(t *testing.T, h *harness, path string) {
+			if w := h.call(t, http.MethodDelete, h.object(path), nil); w.Code != http.StatusNoContent {
+				t.Fatalf("the delete answered %d: %s", w.Code, w.Body)
+			}
+			if w := h.call(t, http.MethodDelete, "/v1/trash", nil); w.Code != http.StatusOK {
+				t.Fatalf("emptying the trash answered %d: %s", w.Code, w.Body)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, stores := tier(t)
+			for _, path := range []string{"files/team/plan.md", "files/team/notes", "files/team/notes/a.md"} {
+				h.seed(t, path, "content")
+			}
+			onPath := stores.grant(t, h.owner, "files/team/plan.md")
+			onFolder := stores.grant(t, h.owner, "files/team")
+			onBoth := stores.grant(t, h.owner, "files/team/notes")
+
+			remove(t, h, "files/team/plan.md")
+			remove(t, h, "files/team/notes")
+			held := map[string]bool{}
+			grants, err := store.NewShares().ListSpace(t.Context(), stores.db.Querier(), h.owner, "", "", 10, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, g := range grants {
+				held[g.ID] = true
+			}
+			if held[onPath.ID] || !held[onFolder.ID] || !held[onBoth.ID] {
+				t.Errorf("the grant on the path is held %t, on the folder above %t, on the folder of the same path %t",
+					held[onPath.ID], held[onFolder.ID], held[onBoth.ID])
+			}
+		})
+	}
+}
+
 func TestStoreAMoveMakesNoBucketCallAndCarriesWhatKeysOnThePath(t *testing.T) {
 	h, stores := tier(t)
 	h.seed(t, "files/plan.md", "one")

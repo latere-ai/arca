@@ -867,10 +867,10 @@ func (s starsOf) MoveMany(ctx context.Context, q store.Querier, owner string, mo
 	return s.MoveManyStars(ctx, q, owner, moves)
 }
 
-// sharesOf is the grants table at the unit tier. Three statements are
+// sharesOf is the grants table at the unit tier. Four statements are
 // reached from this package: a move carries a grant on the exact path the
 // object leaves, a folder move carries the grants under the folder, and a
-// permanent folder delete removes them. What each was asked is what a case
+// permanent delete removes the ones on a path or under a folder. What each was asked is what a case
 // reads. The rest of the query set belongs to internal/shares, so the
 // embedded interface is left nil and any other call panics rather than
 // answering something invented.
@@ -879,6 +879,8 @@ type sharesOf struct {
 	moved      []string
 	movedUnder []string
 	removed    []string
+	// ungranted is every path whose grants were removed.
+	ungranted []string
 	// failMoveUnder is the fault the folder move's statement meets.
 	failMoveUnder error
 }
@@ -888,6 +890,11 @@ func (s *sharesOf) MoveUnder(_ context.Context, _ store.Querier, owner, from, to
 		return 0, s.failMoveUnder
 	}
 	s.movedUnder = append(s.movedUnder, owner+" "+from+" -> "+to+" "+strings.Join(omit, ",")+" "+strings.Join(moved, ","))
+	return 1, nil
+}
+
+func (s *sharesOf) DeletePath(_ context.Context, _ store.Querier, owner, path string) (int64, error) {
+	s.ungranted = append(s.ungranted, owner+" "+path)
 	return 1, nil
 }
 

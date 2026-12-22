@@ -244,6 +244,26 @@ func TestUnreferencedReadsEveryTableThatHoldsAnObjectID(t *testing.T) {
 	}
 }
 
+// TestDeletingTheGrantsOnAPathNamesThatPathAlone: the statement takes a
+// grant on exactly the path, and none while the folder of that path still
+// holds a row.
+func TestDeletingTheGrantsOnAPathNamesThatPathAlone(t *testing.T) {
+	q := &fakeQuerier{tag: pgconn.NewCommandTag("DELETE 2")}
+	n, err := NewShares().DeletePath(t.Context(), q, "space", "files/team_a")
+	if err != nil || n != 2 {
+		t.Fatalf("DeletePath = %d, %v", n, err)
+	}
+	if !strings.Contains(q.statements[0], "path_prefix = $2") || !strings.Contains(q.statements[0], "f.path LIKE $3") {
+		t.Errorf("the statement is\n%s", q.statements[0])
+	}
+	if q.args[0][1] != "files/team_a" || q.args[0][2] != `files/team\_a/%` {
+		t.Errorf("the statement bound %v", q.args[0])
+	}
+	if _, err := NewShares().DeletePath(t.Context(), &fakeQuerier{execErr: errFault}, "space", "files/team_a"); err == nil {
+		t.Error("a failed delete reported success")
+	}
+}
+
 // TestDeletingTheGrantsUnderAFolderLeavesWhatAnOmissionKeeps: the statement
 // takes a grant on the folder or under it, and leaves one at, under or above
 // an omitted subtree, because the folder delete left that subtree in place.

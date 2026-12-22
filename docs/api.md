@@ -277,8 +277,9 @@ object, or with `"recursive": true` a whole folder; see
 **Deleting.** A delete moves the object to the trash, where it stays
 restorable for `ARCA_TRASH_RETENTION` (30 days by default). With
 `?permanent=1`, or when the authorizer's answer carries
-`limits.trash: false`, the delete is final: the object, its versions, and
-their bytes.
+`limits.trash: false`, the delete is final: the object, its versions, their
+bytes, and the grants and links on its path. Emptying the trash and the end
+of the retention are final in the same way.
 
 **Materialize.** `GET /v1/files/materialize` answers a folder as a manifest
 of download addresses:

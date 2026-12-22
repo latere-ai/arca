@@ -181,9 +181,10 @@ func (r *Reconciler) missingBytes(ctx context.Context, q store.Querier, table st
 }
 
 // purgeTrash is pass 5: a trashed object past ARCA_TRASH_RETENTION leaves
-// for good, and every version of its path with it, as a permanent delete
-// takes them: with the row gone no route reaches a version, while the space
-// would stay charged for it.
+// for good, and every version of its path and every grant and link on exactly
+// it with it, as a permanent delete takes them: with the row gone no route
+// reaches a version, while the space would stay charged for it, and a grant
+// left behind would cover the next object written there.
 //
 // The rows go before the keys, which is invariant 1's order for a delete, so
 // a failure between them leaves bytes pass 1 finds rather than a row whose
@@ -237,6 +238,9 @@ func (r *Reconciler) purgeTrash(ctx context.Context, q store.Querier, f *Finding
 			for _, v := range history {
 				freed[x.owner] += v.SizeBytes
 				ids = append(ids, v.ObjectID)
+			}
+			if _, err := r.shares.DeletePath(ctx, tx, x.owner, x.path); err != nil {
+				return err
 			}
 		}
 		for _, owner := range slices.Sorted(maps.Keys(freed)) {

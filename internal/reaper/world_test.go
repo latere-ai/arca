@@ -32,6 +32,8 @@ type world struct {
 	stars    []starRow
 	events   []eventRow
 	usage    map[string]int64
+	// ungranted is every path whose grants were removed.
+	ungranted []string
 
 	// faults answers a failure for the first statement holding the text.
 	faults map[string]error
@@ -93,6 +95,9 @@ func (w *world) Exec(_ context.Context, sql string, args ...any) (pgconn.Command
 		return pgconn.CommandTag{}, err
 	}
 	switch {
+	case strings.Contains(sql, "DELETE FROM shares"):
+		w.ungranted = append(w.ungranted, args[1].(string))
+		return pgconn.NewCommandTag("DELETE 1"), nil
 	case strings.Contains(sql, "DELETE FROM events"):
 		before := args[0].(time.Time)
 		n := len(w.events)

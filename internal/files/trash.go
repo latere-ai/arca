@@ -170,7 +170,8 @@ type purged struct {
 
 // purgeTrash removes trashed entries now, one path with ?path= and the whole
 // trash without one. Rows go before bytes, and a version of a purged path
-// goes with it: a purge is the end of the line.
+// and a grant or link on exactly it go with it: a purge is the end of the
+// line.
 //
 // Emptying the whole trash is an enumeration, so a subtree the answer's
 // limits.omit names stays in the trash and out of the count (spec 028). A
@@ -224,6 +225,9 @@ func (s *Service) purgeTrash(w http.ResponseWriter, r *http.Request) {
 			for _, v := range history {
 				freed += v.SizeBytes
 				gone = append(gone, v.ObjectID)
+			}
+			if _, err := s.shares.DeletePath(ctx, q, owner, f.Path); err != nil {
+				return fault(ctx, "remove the grants on the path", err)
 			}
 		}
 		if _, err := s.ledger.Release(ctx, q, owner, freed); err != nil {

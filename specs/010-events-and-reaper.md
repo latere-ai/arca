@@ -428,7 +428,7 @@ what each failure leaves behind.
 | 2 | orphan rows | a row whose key the bucket does not hold | reports it; never deletes |
 | 3 | retired | retired 2026-10-12 by [028-one-tree](.archive/028-one-tree.md) with the lease it expired; the number is not reused | |
 | 4 | expired uploads | an upload session idle past its TTL | aborts the multipart, then deletes the row ([007-uploads](.archive/007-uploads.md)) |
-| 5 | trash | a trashed object past `ARCA_TRASH_RETENTION`, with every version of its path | deletes the rows, then the keys |
+| 5 | trash | a trashed object past `ARCA_TRASH_RETENTION`, with every version of its path and every grant and link on exactly it | deletes the rows, then the keys |
 | 6 | retired | retired 2026-10-12 by [028-one-tree](.archive/028-one-tree.md) with the record it purged; the number is not reused. What a soft deleted workspace held is trashed objects, which pass 5 purges | |
 | 7 | grant hygiene | a grant expired long ago; an object whose last public grant expired | clears the object's public mark and ACL, the bucket first, then deletes a grant expired long ago once nothing it marked is still public ([008-shares-and-links](.archive/008-shares-and-links.md)) |
 | 8 | stale stars | a star whose path has no live `files` row | deletes it ([005-files](.archive/005-files.md)) |

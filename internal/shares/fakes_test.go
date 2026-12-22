@@ -138,8 +138,13 @@ func (t *table) ListTokens(_ context.Context, _ store.Querier, owner, cursor str
 	})
 }
 
-// DeleteUnder is the folder delete's statement, which no route of this
-// package reaches: internal/files runs it, and the store tier proves it.
+// DeletePath and DeleteUnder are the statements of the permanent deletes,
+// which no route of this package reaches: internal/files runs them, and the
+// store tier proves them.
+func (t *table) DeletePath(context.Context, store.Querier, string, string) (int64, error) {
+	return 0, nil
+}
+
 func (t *table) DeleteUnder(context.Context, store.Querier, string, string, []string) (int64, error) {
 	return 0, nil
 }

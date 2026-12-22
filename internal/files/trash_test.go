@@ -55,6 +55,9 @@ func TestAPermanentDeleteTakesTheHistoryAndTheBytesWithIt(t *testing.T) {
 	if held := h.store.usage[h.owner]; held != 0 {
 		t.Errorf("the space holds %d bytes after a permanent delete", held)
 	}
+	if want := []string{h.owner + " files/plan.md"}; !slices.Equal(h.grants.ungranted, want) {
+		t.Errorf("a permanent delete removed the grants on %q, want %q", h.grants.ungranted, want)
+	}
 }
 
 func TestPruningOneVersionLeavesTheLiveObjectAlone(t *testing.T) {

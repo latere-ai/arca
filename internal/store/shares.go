@@ -91,6 +91,11 @@ type Shares interface {
 	// to, inside the move's own transaction. A grant on an ancestor covers a
 	// subtree and stays where it is.
 	Move(ctx context.Context, q Querier, owner, from, to string) (int64, error)
+	// DeletePath removes the grants and links on exactly this path once its
+	// object is gone for good, so the next object written there inherits
+	// none. One whose path is also a folder that still holds objects covers
+	// them and stays.
+	DeletePath(ctx context.Context, q Querier, owner, path string) (int64, error)
 	// DeleteUnder removes every grant and link whose prefix is a folder or
 	// under it, which a permanent folder delete of spec 028 runs so the next
 	// object written there inherits none. A grant that still covers
@@ -484,6 +489,24 @@ func (shares) Move(ctx context.Context, q Querier, owner, from, to string) (int6
 		`UPDATE shares SET path_prefix = $3 WHERE owner = $1 AND path_prefix = $2`, owner, from, to)
 	if err != nil {
 		return 0, classify(fmt.Sprintf("move the grants on %q of %q", from, owner), err)
+	}
+	return tag.RowsAffected(), nil
+}
+
+// DeletePath removes every grant and link whose prefix is exactly a path,
+// whatever its status, in the transaction that removed the path's row.
+//
+// A folder and an object can share one path, and a grant there covers both.
+// While a row is left under the folder, live or trashed, the grant still
+// means the folder and stays.
+func (shares) DeletePath(ctx context.Context, q Querier, owner, path string) (int64, error) {
+	tag, err := q.Exec(ctx, `
+		DELETE FROM shares
+		 WHERE owner = $1 AND path_prefix = $2
+		   AND NOT EXISTS (SELECT 1 FROM files f WHERE f.owner = $1 AND f.path LIKE $3 ESCAPE '\')`,
+		owner, path, under(path))
+	if err != nil {
+		return 0, classify(fmt.Sprintf("remove the grants on %q of %q", path, owner), err)
 	}
 	return tag.RowsAffected(), nil
 }

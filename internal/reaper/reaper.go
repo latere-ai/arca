@@ -265,6 +265,7 @@ type Reconciler struct {
 	log      events.Log
 	ledger   events.Ledger
 	versions store.Versions
+	shares   store.Shares
 	// candidates carries the first-seen time of a key with no row across
 	// runs, so the grace window works without asking the store for an
 	// object's age. It lives in the process, so a restart re-arms the window
@@ -289,7 +290,7 @@ func New(o Options) (*Reconciler, error) {
 		o.Log = slog.Default()
 	}
 	return &Reconciler{
-		opts: o, log: events.NewLog(), ledger: events.NewLedger(), versions: store.NewVersions(),
+		opts: o, log: events.NewLog(), ledger: events.NewLedger(), versions: store.NewVersions(), shares: store.NewShares(),
 		candidates: map[string]time.Time{},
 	}, nil
 }

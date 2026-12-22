@@ -359,8 +359,8 @@ func TestPassFiveTakesTheRowsTheKeysAndTheBytesOfTheLedger(t *testing.T) {
 }
 
 // TestPassFiveTakesTheHistoryWithThePath: a purge of a path takes every
-// version of it, the bytes each named and the charge for them, and leaves the
-// history of every other path.
+// version of it, the bytes each named and the charge for them, and the
+// grants on it, and leaves the history of every other path.
 func TestPassFiveTakesTheHistoryWithThePath(t *testing.T) {
 	i := an(t, nil)
 	live, first, second, other := object.NewID(), object.NewID(), object.NewID(), object.NewID()
@@ -384,6 +384,9 @@ func TestPassFiveTakesTheHistoryWithThePath(t *testing.T) {
 	}
 	if i.world.usage[aSpace] != 3 || f.Total(KindUsageCorrected) != 0 {
 		t.Errorf("the space is charged %d bytes and the run corrected %d ledgers", i.world.usage[aSpace], f.Total(KindUsageCorrected))
+	}
+	if !slices.Equal(i.world.ungranted, []string{"files/old.pdf"}) {
+		t.Errorf("the grants were removed on %q, want the purged path alone", i.world.ungranted)
 	}
 }
 
