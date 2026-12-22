@@ -191,7 +191,7 @@ says what that means for an upgrade.
 
 | Table | What a row is |
 |---|---|
-| `subjects` | a subject Arca has seen, with a display name and when it was last seen |
+| `subjects` | nothing: no code writes the table, and it is kept until a migration drops it |
 | `files` | the live content at one `(owner, path)`: its object id, size, checksum and kind, content type, public flag, and `deleted_at` when trashed |
 | `file_versions` | a superseded content of a path, numbered per path, pointing at the object id it had |
 | `stars` | one subject's star on one `(owner, path)` |

@@ -352,21 +352,6 @@ func TestStoreASubjectColumnHoldsWhatASubjectIs(t *testing.T) {
 	if len(subject) != 512 {
 		t.Fatalf("the subject under test is %d bytes", len(subject))
 	}
-	subjects := NewSubjects()
-	if err := subjects.Touch(t.Context(), db.Querier(), subject, "person@example.test"); err != nil {
-		t.Fatal(err)
-	}
-	// A second visit keeps the display it already had.
-	if err := subjects.Touch(t.Context(), db.Querier(), subject, ""); err != nil {
-		t.Fatal(err)
-	}
-	held, err := subjects.Get(t.Context(), db.Querier(), subject)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if held.Display != "person@example.test" || held.Subject != subject {
-		t.Fatalf("the directory holds %+v", held)
-	}
 	if _, err := NewFiles().Insert(t.Context(), db.Querier(), aRow(subject, "files/long-subject.md")); err != nil {
 		t.Fatalf("a space owned by a 512 byte subject: %v", err)
 	}

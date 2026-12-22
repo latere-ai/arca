@@ -7,8 +7,6 @@ import (
 	"context"
 	"fmt"
 
-	"latere.ai/x/pkg/authz"
-
 	"latere.ai/x/arca/internal/store"
 )
 
@@ -35,26 +33,6 @@ func (l Limit) Set() bool { return l.set }
 
 // Bytes answers the limit, meaningless when Set is false.
 func (l Limit) Bytes() int64 { return l.bytes }
-
-// LimitOf reads limits.quota_bytes off an authorizer's answer. An answer
-// carrying no limits object, or a limits object naming no quota_bytes,
-// leaves the space unlimited.
-//
-// The ttl is not read here. A decision lives as long as the client of spec
-// 006 caches it, so the limit a handler passes in is the limit of the answer
-// it is acting on and expires with it.
-func LimitOf(d authz.Decision) (Limit, error) {
-	var limits struct {
-		QuotaBytes *int64 `json:"quota_bytes"`
-	}
-	if err := d.DecodeLimits(&limits); err != nil {
-		return Unlimited(), fmt.Errorf("events: read limits.quota_bytes: %w", err)
-	}
-	if limits.QuotaBytes == nil {
-		return Unlimited(), nil
-	}
-	return LimitBytes(*limits.QuotaBytes), nil
-}
 
 // OverLimitError is a charge the answer's limit does not admit. A handler
 // answers it 413 quota_exceeded, with Used and Limit in the developer detail
@@ -139,26 +117,6 @@ type ledger struct{}
 
 // NewLedger answers the ledger over Postgres.
 func NewLedger() Ledger { return ledger{} }
-
-// Delta reports the bytes a write adds to the space it lands in, which is
-// not always its size. Every write path routes its charge through here, so
-// the two overwrite cases cannot diverge.
-//
-//	a new object            its size
-//	a versioned overwrite   the new size, because the replaced object
-//	                        survives as a version and the space grew by all
-//	                        of it
-//	a non-versioned         the new size less the size it replaced, because
-//	overwrite               no second copy is kept
-//
-// replaced is zero when the write creates a path, which makes the two
-// branches agree there.
-func Delta(size, replaced int64, versioned bool) int64 {
-	if versioned {
-		return size
-	}
-	return size - replaced
-}
 
 // Charge applies a signed delta and answers the new total.
 //

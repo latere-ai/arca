@@ -6,7 +6,6 @@ package events
 import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"errors"
 	"net/http"
 	"slices"
 	"strconv"
@@ -256,13 +255,4 @@ func detailJSON(detail map[string]any) jsontext.Value {
 		return nil
 	}
 	return b
-}
-
-// AsOverLimit reads an over-limit refusal out of an error, so a write
-// handler of spec 005 or 007 answers it 413 quota_exceeded without knowing
-// how the ledger reported it.
-func AsOverLimit(err error) (*OverLimitError, bool) {
-	var over *OverLimitError
-	ok := errors.As(err, &over)
-	return over, ok
 }

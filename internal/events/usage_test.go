@@ -4,43 +4,12 @@
 package events
 
 import (
-	"encoding/json/jsontext"
 	"errors"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
-	"latere.ai/x/pkg/authz"
 )
-
-// Criterion 5 of spec 010: the admission table, one row per case. Every
-// write path routes its charge through Delta, so the two overwrite cases
-// cannot diverge.
-func TestDeltaChargesWhatAWriteAdds(t *testing.T) {
-	for _, c := range []struct {
-		name      string
-		size      int64
-		replaced  int64
-		versioned bool
-		want      int64
-	}{
-		{"a new object", 48213, 0, false, 48213},
-		{"a new object on a versioned path", 48213, 0, true, 48213},
-		{"a versioned overwrite", 100, 80, true, 100},
-		{"a non-versioned overwrite that grows", 100, 80, false, 20},
-		{"a non-versioned overwrite that shrinks", 80, 100, false, -20},
-		{"a non-versioned overwrite of the same size", 80, 80, false, 0},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			if got := Delta(c.size, c.replaced, c.versioned); got != c.want {
-				t.Fatalf("the charge is %d and the table says %d", got, c.want)
-			}
-		})
-	}
-}
 
 // Criteria 1, 3 and 4 of spec 010 at the seam: with no limit in the answer
 // no write is refused at any usage, a write that lands exactly on the limit
@@ -67,7 +36,7 @@ func TestChargeHonorsTheLimitTheAnswerCarried(t *testing.T) {
 			if total != c.total {
 				t.Fatalf("the charge answered %d and the row holds %d", total, c.total)
 			}
-			over, refused := AsOverLimit(err)
+			over, refused := errors.AsType[*OverLimitError](err)
 			if refused != c.refused {
 				t.Fatalf("the charge answered %v and the case wants refused=%v", err, c.refused)
 			}
@@ -178,7 +147,7 @@ func TestUsageFailsClosed(t *testing.T) {
 			if !errors.Is(err, boom) {
 				t.Fatalf("the ledger answered %v", err)
 			}
-			if _, refused := AsOverLimit(err); refused {
+			if _, refused := errors.AsType[*OverLimitError](err); refused {
 				t.Fatal("a fault reached the caller as a refusal against the limit")
 			}
 		})
@@ -279,92 +248,5 @@ func TestSpacesWalksTheLedgerInOwnerOrder(t *testing.T) {
 	walked.err = boom
 	if _, err := NewLedger().Spaces(t.Context(), &fakeQuerier{rows: walked}, "", 10); !errors.Is(err, boom) {
 		t.Fatalf("a failed walk answered %v", err)
-	}
-}
-
-func TestLimitOfReadsWhatTheAnswerCarried(t *testing.T) {
-	for _, c := range []struct {
-		name    string
-		limits  string
-		want    Limit
-		refused bool
-	}{
-		{"an answer with no limits object", "", Unlimited(), false},
-		{"an answer with limits and no quota", `{"requests_per_minute":600}`, Unlimited(), false},
-		{"an answer with a limit", `{"quota_bytes":53687091200}`, LimitBytes(53687091200), false},
-		{"an answer with a limit of nothing", `{"quota_bytes":0}`, LimitBytes(0), false},
-		{"an answer whose limits will not read", `{"quota_bytes":"a lot"}`, Unlimited(), true},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			d := authz.Decision{Allow: true}
-			if c.limits != "" {
-				d.Limits = jsontext.Value(c.limits)
-			}
-			got, err := LimitOf(d)
-			if (err != nil) != c.refused {
-				t.Fatalf("the answer read as %v", err)
-			}
-			if got != c.want {
-				t.Fatalf("the limit reads %+v and the case wants %+v", got, c.want)
-			}
-		})
-	}
-}
-
-// Criterion 2 of spec 010: the limit an answer carried is honored for that
-// answer's ttl and no longer. The ttl belongs to the decision cache of spec
-// 006, so the proof runs the shared client over a stub authorizer on a clock
-// the test moves.
-func TestTheLimitLivesAsLongAsTheAnswerAndNoLonger(t *testing.T) {
-	answers := []string{
-		`{"allow":true,"ttl":60,"limits":{"quota_bytes":100}}`,
-		`{"allow":true,"ttl":60}`,
-	}
-	asked := 0
-	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(answers[min(asked, len(answers)-1)]))
-		asked++
-	}))
-	defer endpoint.Close()
-
-	now := aMoment
-	client, err := authz.NewClient(authz.Options{
-		URL: endpoint.URL, HTTP: endpoint.Client(), Now: func() time.Time { return now },
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	ask := func() Limit {
-		t.Helper()
-		d, err := client.Authorize(t.Context(), authz.Request{
-			Subject: aSpace, Action: ActionEventRead,
-			Resource: authz.NewResource("File", "an-object", map[string]any{"owner": aSpace}),
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		limit, err := LimitOf(d)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return limit
-	}
-
-	if limit := ask(); limit != LimitBytes(100) {
-		t.Fatalf("the first answer's limit reads %+v", limit)
-	}
-	now = now.Add(59 * time.Second)
-	if limit := ask(); limit != LimitBytes(100) {
-		t.Fatalf("inside the ttl the limit reads %+v", limit)
-	}
-	if asked != 1 {
-		t.Fatalf("the authorizer was asked %d times inside one ttl", asked)
-	}
-	// Past the ttl the cached answer is gone, and the answer that replaces
-	// it carries no limit, so the space has none: nothing was stored.
-	now = now.Add(2 * time.Second)
-	if limit := ask(); limit != Unlimited() {
-		t.Fatalf("past the ttl the limit reads %+v", limit)
 	}
 }

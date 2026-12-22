@@ -103,17 +103,6 @@ type surface struct {
 // serves reports whether the target answers the row.
 func (s surface) serves(key string) bool { return s.answered[key] }
 
-// servesAll reports whether the target answers every row a case drives, and
-// names the first it does not.
-func (s surface) servesAll(keys []string) (string, bool) {
-	for _, key := range keys {
-		if !s.answered[key] {
-			return key, false
-		}
-	}
-	return "", true
-}
-
 // pending is every row of the table the target's document does not name,
 // sorted, each with the spec that owns it. It is empty against a complete
 // build.

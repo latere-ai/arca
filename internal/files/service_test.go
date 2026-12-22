@@ -15,9 +15,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"latere.ai/x/pkg/authz"
 	"latere.ai/x/pkg/authz/stub"
 
+	"latere.ai/x/arca/authorizer"
 	"latere.ai/x/arca/internal/api"
 	"latere.ai/x/arca/internal/auth"
 	"latere.ai/x/arca/internal/store"
@@ -339,6 +342,57 @@ func TestTheAnswersLimitIsReadOffTheAnswerAndNowhereElse(t *testing.T) {
 	over := &OverLimit{Owner: "space", Used: 10, Limit: 12, Delta: 5}
 	if !strings.Contains(over.Error(), "10") || !strings.Contains(over.Error(), "12") {
 		t.Errorf("the refusal does not name the two figures: %s", over.Error())
+	}
+}
+
+// TestTheLimitLivesAsLongAsTheAnswerAndNoLonger is criterion 2 of spec 010:
+// the limit an answer carried is honored for that answer's ttl. The ttl
+// belongs to the decision cache of spec 006, so the proof runs the shared
+// client over a stub authorizer on a clock the test moves.
+func TestTheLimitLivesAsLongAsTheAnswerAndNoLonger(t *testing.T) {
+	answers := []string{
+		`{"allow":true,"ttl":60,"limits":{"quota_bytes":100}}`,
+		`{"allow":true,"ttl":60}`,
+	}
+	asked := 0
+	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(answers[min(asked, len(answers)-1)]))
+		asked++
+	}))
+	defer endpoint.Close()
+
+	const space = "https://issuer.example|9ab3"
+	now := time.Date(2026, 9, 18, 10, 2, 11, 0, time.UTC)
+	client, err := authz.NewClient(authz.Options{
+		URL: endpoint.URL, HTTP: endpoint.Client(), Now: func() time.Time { return now },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct {
+		after time.Duration
+		want  Limit
+		asked int
+	}{
+		{0, Limit{Bytes: 100, Set: true}, 1},
+		{59 * time.Second, Limit{Bytes: 100, Set: true}, 1},
+		// Past the ttl the answer that replaces the cached one carries no
+		// limit, so the space has none: nothing was stored.
+		{2 * time.Second, Limit{}, 2},
+	} {
+		now = now.Add(step.after)
+		d, err := client.Authorize(t.Context(), authz.Request{
+			Subject: space, Action: authorizer.ActionFileWrite,
+			Resource: authorizer.File{ID: "an-object", Owner: space, Path: "files/a.md", Plane: "files"}.Resource(),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := LimitsOf(auth.Decision{Limits: d.Limits})
+		if err != nil || got.Quota != step.want || asked != step.asked {
+			t.Fatalf("the limit reads %+v, %v after %d questions, want %+v after %d", got.Quota, err, asked, step.want, step.asked)
+		}
 	}
 }
 

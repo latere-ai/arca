@@ -145,7 +145,7 @@ errors, and this one reads a deny as a decision and an error as no decision
 at all. `refuse` is the second seam, `events.Refuser`: the handler names a
 row of [[013-api]]'s error table and the developer detail, and the frame
 writes the status, the one user sentence and the request id.
-`events.LimitOf(decision)` reads
+`files.LimitsOf(decision)` reads
 `limits.quota_bytes` off the same answer for the write paths of
 [005-files](.archive/005-files.md) and [007-uploads](.archive/007-uploads.md).
 
@@ -153,11 +153,11 @@ writes the status, the one user sentence and the request id.
 
 | # | State |
 |---|---|
-| 1 | Holds. `TestLimitOfReadsWhatTheAnswerCarried` and `TestChargeHonorsTheLimitTheAnswerCarried` over an answer with no limits, and `0005_usage_events.up.sql` holds no limit column |
+| 1 | Holds. `TestTheAnswersLimitIsReadOffTheAnswerAndNowhereElse` and `TestChargeHonorsTheLimitTheAnswerCarried` over an answer with no limits, and `0005_usage_events.up.sql` holds no limit column |
 | 2 | Holds. `TestTheLimitLivesAsLongAsTheAnswerAndNoLonger` runs the shared client over a stub authorizer on a clock the test moves |
 | 3 | Holds at the ledger: `TestStoreUsageAdmitsTheLimitAndRefusesTheByteAfterIt` against Postgres carries the used and limit figures. The `413` itself waits on a write route ([005-files](.archive/005-files.md), [[013-api]]) |
 | 4 | Holds. The same test releases bytes on a space over the limit |
-| 5 | Holds. `TestDeltaChargesWhatAWriteAdds`, one row per case of the admission table |
+| 5 | Holds. `TestAWriteKeepsNoVersionWhenTheAnswerSaysSo` in `internal/files`, over both kinds of overwrite |
 | 6 | Holds. `TestUsageFailsClosed` at the seam and `TestStoreUsageFailsClosed` against Postgres, where the refused charge rolls back with the row. The `storage_unavailable` rendering is `TestTheTailAnswersEveryRowThroughTheFrame` |
 | 7 | Holds. The third term joined: `events.Recompute` sums `files`, `file_versions` and `upload_sessions.declared_size`, and `TestStoreRecomputeCountsAnOpenSessionsDeclaredBytes` holds one settled file and one open session against it at the store tier. The three transitions are the unit tier's, each on the figure a fresh recomputation would answer over the rows left behind: `TestASessionOpensUploadsAndCompletes` for the charge at the open and for the completion settling on the assembled size, the abort cases of `internal/uploads` for the release, and `TestAnExpiredSessionIsSweptWithItsPartsAndItsCharge` for pass 4 |
 | 8 | Holds. `TestEveryAppendedActionIsInTheTable` walks every Go file of the tree for an action built out of a literal |
@@ -549,10 +549,10 @@ restore, which read this spec's numbers but are their own surface
 | # | Criterion | Proved by |
 |---|---|---|
 | 1 | With no `limits.quota_bytes` in the answer no write is refused for size at any usage, and no table holds a limit | `internal/events` test over a stub authorizer that sends no limits, plus a schema test |
-| 2 | A limit from the authorizer's `limits` is honored for that answer's `ttl` and no longer | `internal/events` test with a stub authorizer and a fake clock |
+| 2 | A limit from the authorizer's `limits` is honored for that answer's `ttl` and no longer | `internal/files` test with a stub authorizer and a fake clock |
 | 3 | A write exactly at that limit is admitted and the next byte over is refused `413` with used and limit in the developer detail | store-tier test against Postgres |
 | 4 | A delete on a space over the answer's limit is admitted | the same |
-| 5 | A versioned overwrite is charged the full new size and a non-versioned one the difference | `internal/events` table test |
+| 5 | A versioned overwrite is charged the full new size and a non-versioned one the difference | `internal/files` test |
 | 6 | A ledger read or write that fails refuses the write with `storage_unavailable` and leaves neither a row nor a charge | `TestUsageFailsClosed`, with a failing stub |
 | 7 | An open upload session's declared bytes count against the space, and completing, aborting, and reaping each leave the ledger equal to a fresh recomputation | `TestOpenSessionsCount`, a store-tier test with [007-uploads](.archive/007-uploads.md) |
 | 8 | Every action a handler appends is in the closed table, and no handler appends an action outside it | a test that walks the append sites against `internal/events`'s table |
@@ -607,11 +607,11 @@ Where each criterion is proved:
 
 | # | Proved by |
 |---|---|
-| 1 | `TestLimitOfReadsWhatTheAnswerCarried` and `TestChargeHonorsTheLimitTheAnswerCarried`; `0005_usage_events.up.sql` holds no limit column |
+| 1 | `TestTheAnswersLimitIsReadOffTheAnswerAndNowhereElse` and `TestChargeHonorsTheLimitTheAnswerCarried`; `0005_usage_events.up.sql` holds no limit column |
 | 2 | `TestTheLimitLivesAsLongAsTheAnswerAndNoLonger`, the shared client over a stub authorizer on a clock the test moves |
 | 3 | `TestStoreUsageAdmitsTheLimitAndRefusesTheByteAfterIt` against Postgres, with the used and limit figures in the refusal; the `413` rendering is [005-files](.archive/005-files.md)' |
 | 4 | the same test's release arm, on a space already over the answer's limit |
-| 5 | `TestDeltaChargesWhatAWriteAdds`, one row per case of the admission table |
+| 5 | `TestAWriteKeepsNoVersionWhenTheAnswerSaysSo` in `internal/files`, over both kinds of overwrite |
 | 6 | `TestUsageFailsClosed` at the seam and `TestStoreUsageFailsClosed` against Postgres, where the refused charge rolls back with the row |
 | 7 | `TestStoreRecomputeCountsAnOpenSessionsDeclaredBytes` at the store tier for the three-table sum, and the unit tier of `internal/uploads` for the three transitions: `TestASessionOpensUploadsAndCompletes` for the charge at the open and the settle on the assembled size, its abort cases for the release, and `TestAnExpiredSessionIsSweptWithItsPartsAndItsCharge` for pass 4 |
 | 8 | `TestEveryAppendedActionIsInTheTable`, which walks every Go file of the tree for an action built out of a literal |

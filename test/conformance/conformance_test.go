@@ -351,9 +351,6 @@ func TestSurfaceReadsTheServedDocument(t *testing.T) {
 	if len(pending) != len(surfaceTable)-len(served) {
 		t.Errorf("the document names %d routes and the pending set holds %d of %d", len(served), len(pending), len(surfaceTable))
 	}
-	if key, ok := s.served.servesAll([]string{"GET /v1/events", "GET /v1/stars"}); ok || key != "GET /v1/stars" {
-		t.Errorf("servesAll answered %q, %v", key, ok)
-	}
 	if got := s.pendingRoutes([]string{"GET /v1/events", "GET /v1/stars"}); !slices.Equal(got, []string{"GET /v1/stars"}) {
 		t.Errorf("pendingRoutes answered %v", got)
 	}

@@ -156,9 +156,6 @@ func Table() []api.Route {
 	}
 }
 
-// Routes are the same rows with this package's handlers bound.
-func Routes(o Options) []api.Route { return Bind(New(o)) }
-
 // Bind attaches one service's handlers to the declared rows, for a node that
 // has already built the service because the reconciler of spec 010 reaches
 // the same one.

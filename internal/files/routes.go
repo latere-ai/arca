@@ -96,11 +96,6 @@ func Table() []api.Route {
 	}
 }
 
-// Routes are the same rows with this package's handlers bound, which is what
-// the node registers. The order is Table's, so the document and the router
-// read one declaration.
-func Routes(o Options) []api.Route { return Bind(New(o)) }
-
 // Bind attaches one service's handlers to the declared rows, for a node that
 // has already built the service because another package reaches it too.
 func Bind(s *Service) []api.Route {

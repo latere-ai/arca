@@ -168,7 +168,7 @@ func TestStoreUsageAdmitsTheLimitAndRefusesTheByteAfterIt(t *testing.T) {
 		t.Fatalf("a write onto the limit answered %d, %v", total, err)
 	}
 	_, err = ledger.Charge(t.Context(), q, aSpace, 1, LimitBytes(100))
-	over, refused := AsOverLimit(err)
+	over, refused := errors.AsType[*OverLimitError](err)
 	if !refused {
 		t.Fatalf("the byte after the limit answered %v", err)
 	}
@@ -203,7 +203,7 @@ func TestStoreUsageFailsClosed(t *testing.T) {
 		_, err := ledger.Charge(t.Context(), tx, aSpace, 20, LimitBytes(100))
 		return err
 	})
-	if _, refused := AsOverLimit(write); !refused {
+	if _, refused := errors.AsType[*OverLimitError](write); !refused {
 		t.Fatalf("the write answered %v", write)
 	}
 
