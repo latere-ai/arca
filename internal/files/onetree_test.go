@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"latere.ai/x/pkg/authkit/issuertest"
@@ -776,18 +777,17 @@ func TestACopyThatIsRefusedWritesNothing(t *testing.T) {
 	}
 }
 
-// changing is a bucket whose first copy runs a callback before it answers,
-// which is how a case changes the source of a copy while the copy runs.
+// changing is a bucket that runs change once, before any copy answers, which
+// is how a case changes the source of a copy while the copy runs. A folder is
+// copied by several goroutines, so the others wait until change has returned.
 type changing struct {
 	blob.Store
-	once func()
+	change func()
+	once   sync.Once
 }
 
 func (c *changing) Copy(ctx context.Context, from, to string, o blob.PutOptions) (blob.Object, error) {
-	if c.once != nil {
-		c.once()
-		c.once = nil
-	}
+	c.once.Do(c.change)
 	return c.Store.Copy(ctx, from, to, o)
 }
 
@@ -808,7 +808,7 @@ func TestASourceThatChangesWhileItIsCopiedRefusesTheCopy(t *testing.T) {
 				o.Bucket = racing
 			})
 			folderOf(t, h)
-			racing.once = func() { h.seed(t, c.changed, "rewritten while the copy ran") }
+			racing.change = func() { h.seed(t, c.changed, "rewritten while the copy ran") }
 
 			if got := code(t, h.post(t, c.source, c.body)); got != api.CodePreconditionFailed {
 				t.Fatalf("the copy is %q, want %q", got, api.CodePreconditionFailed)
