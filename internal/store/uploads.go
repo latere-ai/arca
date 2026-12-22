@@ -5,12 +5,10 @@ package store
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"latere.ai/x/arca/object"
 )
@@ -100,23 +98,19 @@ func (sessions) Insert(ctx context.Context, q Querier, s Session) (Session, erro
 func (sessions) Get(ctx context.Context, q Querier, id string) (Session, error) {
 	s, err := scanSession(q.QueryRow(ctx,
 		`SELECT `+sessionColumns+` FROM upload_sessions WHERE id = $1`, id))
-	switch {
-	case notAnIdentifier(err):
-		return Session{}, fmt.Errorf("store: read the upload %q: %w", id, pgx.ErrNoRows)
-	case err != nil:
-		return Session{}, fmt.Errorf("store: read the upload %q: %w", id, err)
-	default:
-		return s, nil
+	if err != nil {
+		return Session{}, fmt.Errorf("store: read the upload %q: %w", id, noSuchID(err))
 	}
+	return s, nil
 }
 
 // Delete removes one session.
 func (sessions) Delete(ctx context.Context, q Querier, id string) (bool, error) {
 	tag, err := q.Exec(ctx, `DELETE FROM upload_sessions WHERE id = $1`, id)
-	if err != nil {
-		if notAnIdentifier(err) {
-			return false, nil
-		}
+	switch err = noSuchID(err); {
+	case missing(err):
+		return false, nil
+	case err != nil:
 		return false, classify(fmt.Sprintf("close the upload %q", id), err)
 	}
 	return tag.RowsAffected() == 1, nil
@@ -165,13 +159,4 @@ func (sessions) CountOpen(ctx context.Context, q Querier, at time.Time) (int64, 
 		return 0, fmt.Errorf("store: count the open uploads: %w", err)
 	}
 	return n, nil
-}
-
-// notAnIdentifier reports SQLSTATE 22P02, which is what a path parameter
-// that is not a UUID reaches the database as. A word is not an id that names
-// nothing, it is not an id at all, and both answer the caller the same thing
-// (spec 001, invariant 6).
-func notAnIdentifier(err error) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "22P02"
 }
