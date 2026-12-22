@@ -12,6 +12,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 )
 
 // storeUnderTest is one implementation the shared table runs against: the
@@ -189,6 +190,11 @@ func runStoreTable(t *testing.T, open func(t *testing.T) storeUnderTest) {
 		page, err := s.store.List(t.Context(), prefix, "", 2)
 		if err != nil || len(page.Keys) != 2 || !page.Truncated {
 			t.Fatalf("first page = %+v, %v", page, err)
+		}
+		for _, key := range page.Keys {
+			if age := time.Since(page.Modified[key]); age < -time.Hour || age > time.Hour {
+				t.Errorf("%q was written now and is listed as written %s ago", key, age)
+			}
 		}
 		next, err := s.store.List(t.Context(), prefix, page.Keys[1], 2)
 		if err != nil || len(next.Keys) != 1 || next.Truncated {

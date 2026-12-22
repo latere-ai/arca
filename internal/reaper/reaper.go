@@ -49,7 +49,7 @@ const (
 	// KindOrphanObject is a key under the prefix that no row references
 	// (pass 1).
 	KindOrphanObject Kind = "orphan_object"
-	// KindOrphanCandidate is such a key seen inside the grace window, which
+	// KindOrphanCandidate is such a key written inside the grace window, which
 	// is what stops the pass from deleting bytes whose row is one statement
 	// away from existing (pass 1).
 	KindOrphanCandidate Kind = "orphan_candidate"
@@ -219,8 +219,8 @@ type Database interface {
 // The windows the reconciler works to. Two are configuration, in Options;
 // these two are the design's.
 const (
-	// OrphanGrace is how long a key with no row is left alone. A put writes
-	// the bucket before the database, so a key seen for the first time
+	// OrphanGrace is how long after its write a key with no row is left
+	// alone. A put writes the bucket before the database, so a key written
 	// inside this window may be one statement away from having a row. It is
 	// at least the upload session ttl of spec 007, because an incomplete
 	// multipart's parts are invisible to a listing.
@@ -266,11 +266,6 @@ type Reconciler struct {
 	ledger   events.Ledger
 	versions store.Versions
 	shares   store.Shares
-	// candidates carries the first-seen time of a key with no row across
-	// runs, so the grace window works without asking the store for an
-	// object's age. It lives in the process, so a restart re-arms the window
-	// rather than shortening it.
-	candidates map[string]time.Time
 }
 
 // New builds a reconciler. It reaches no store.
@@ -291,7 +286,6 @@ func New(o Options) (*Reconciler, error) {
 	}
 	return &Reconciler{
 		opts: o, log: events.NewLog(), ledger: events.NewLedger(), versions: store.NewVersions(), shares: store.NewShares(),
-		candidates: map[string]time.Time{},
 	}, nil
 }
 

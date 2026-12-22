@@ -379,9 +379,17 @@ func (s *S3) List(ctx context.Context, prefix, startAfter string, max int32) (Li
 	if err != nil {
 		return Listing{}, fmt.Errorf("blob: list %q: %w", prefix, err)
 	}
-	page := Listing{Keys: make([]string, 0, len(out.Contents)), Truncated: aws.ToBool(out.IsTruncated)}
+	page := Listing{
+		Keys:      make([]string, 0, len(out.Contents)),
+		Modified:  make(map[string]time.Time, len(out.Contents)),
+		Truncated: aws.ToBool(out.IsTruncated),
+	}
 	for _, o := range out.Contents {
-		page.Keys = append(page.Keys, aws.ToString(o.Key))
+		key := aws.ToString(o.Key)
+		page.Keys = append(page.Keys, key)
+		if o.LastModified != nil {
+			page.Modified[key] = *o.LastModified
+		}
 	}
 	return page, nil
 }

@@ -46,6 +46,7 @@ type installation struct {
 func an(t *testing.T, over func(*Options)) *installation {
 	t.Helper()
 	i := &installation{world: newWorld(), memory: blob.NewMemory(), now: aMoment, lines: &bytes.Buffer{}}
+	i.memory.Now = func() time.Time { return i.now }
 	i.bucket = blob.NewCounting(i.memory)
 	o := Options{
 		DB:             i.world,
@@ -220,22 +221,34 @@ func TestPassOneLeavesAKeyItCannotReadAlone(t *testing.T) {
 	}
 }
 
-func TestPassOneForgetsACandidateThatLeftTheBucketOnItsOwn(t *testing.T) {
+// TestPassOneReadsTheAgeOfAKeyFromTheStore: the first run of a process deletes
+// an orphan written a window ago, which is what arcad reap -once has to do,
+// and only reports one the store names no time for.
+func TestPassOneReadsTheAgeOfAKeyFromTheStore(t *testing.T) {
 	i := an(t, nil)
-	id := object.NewID()
-	key := i.put(t, id)
-	i.run(t)
-	if err := i.memory.Delete(t.Context(), key); err != nil {
+	key := i.put(t, object.NewID())
+	i.now = i.now.Add(OrphanGrace + time.Minute)
+	if f := i.run(t); f.Count(KindOrphanObject, Repaired) != 1 {
+		t.Fatalf("the first run past the window found %v", f.Rows())
+	}
+	if _, held := i.memory.Bytes(key); held {
+		t.Fatal("the orphan survived the window")
+	}
+
+	ageless := object.NewID().Key(aPrefix)
+	r, err := New(Options{
+		DB: i.world, Bucket: &pagedBucket{Store: i.bucket, pages: []blob.Listing{{Keys: []string{ageless}}}},
+		Prefix: aPrefix, TrashRetention: time.Hour, Log: slog.New(slog.DiscardHandler),
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
-	i.run(t)
-
-	// The key comes back: the window is armed afresh rather than already
-	// spent, so the bytes of a put in flight are not deleted at once.
-	i.put(t, id)
-	i.now = i.now.Add(2 * OrphanGrace)
-	if f := i.run(t); f.Count(KindOrphanCandidate, Found) != 1 {
-		t.Fatalf("a key that came back was reported as %v", f.Rows())
+	f, err := r.Run(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Count(KindOrphanCandidate, Found) != 1 || f.Total(KindOrphanObject) != 0 {
+		t.Fatalf("a key of no known age was reported as %v", f.Rows())
 	}
 }
 
@@ -623,10 +636,9 @@ func fixture(t *testing.T, i *installation) {
 	live, trashed, orphan := object.NewID(), object.NewID(), object.NewID()
 	i.put(t, live)
 	i.put(t, trashed)
-	key := i.put(t, orphan)
-	// The orphan was first seen a window ago, which is the state a second
-	// run of a process reaches and the one a dry run has to report the same.
-	i.candidates[key] = aMoment.Add(-2 * OrphanGrace)
+	i.now = aMoment.Add(-2 * OrphanGrace)
+	i.put(t, orphan)
+	i.now = aMoment
 	deleted := aMoment.Add(-800 * time.Hour)
 	i.world.files = append(i.world.files,
 		fileRow{owner: aSpace, path: "files/live.pdf", id: live, size: 100},

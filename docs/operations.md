@@ -246,8 +246,9 @@ cannot serve after it.
 When a migration itself has to be undone, restore the database from a
 `pg_dump` taken before it, and leave the bucket alone. The bucket holds no
 schema. An object written after the dump has a key the restored database
-no longer names, and the reconciler removes such keys after its 24 hour
-grace, so copy out anything written since the dump before you restore.
+no longer names, and the reconciler removes such a key once it is 24 hours
+old, which can be the first run after the restore. Copy out anything written
+since the dump before you restore.
 
 Take that dump before every migration. It is the only way back across one.
 

@@ -242,8 +242,6 @@ func TestStoreADeleteThatFailedAfterTheRowIsReaped(t *testing.T) {
 	if _, err := r.db.Querier().Exec(t.Context(), `DELETE FROM files WHERE owner = $1`, tierSpace); err != nil {
 		t.Fatal(err)
 	}
-	r.sweep(t)
-	r.now = r.now.Add(2 * OrphanGrace)
 	if f := r.sweep(t); f.Count(KindOrphanObject, Repaired) != 1 {
 		t.Fatalf("the sweep found %v", f.Rows())
 	}

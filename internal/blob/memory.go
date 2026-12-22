@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Memory is the bucket in a map, with the error vocabulary of the S3 client:
@@ -29,6 +30,8 @@ type Memory struct {
 	// PresignBase is the origin the signed URLs of this store point at. A
 	// test that reads one only checks its shape.
 	PresignBase string
+	// Now is the clock a write is stamped with.
+	Now func() time.Time
 
 	mu         sync.Mutex
 	objects    map[string]memoryObject
@@ -41,6 +44,7 @@ type memoryObject struct {
 	data        []byte
 	contentType string
 	etag        string
+	modified    time.Time
 }
 
 type memoryUpload struct {
@@ -53,6 +57,7 @@ type memoryUpload struct {
 func NewMemory() *Memory {
 	return &Memory{
 		PresignBase: "https://bucket.invalid",
+		Now:         time.Now,
 		objects:     map[string]memoryObject{},
 		uploads:     map[string]*memoryUpload{},
 		public:      map[string]bool{},
@@ -123,7 +128,7 @@ func (m *Memory) Put(_ context.Context, key string, body io.Reader, _ int64, o P
 	}
 	sum := sha256.Sum256(data)
 	etag := etagOf(data)
-	m.objects[key] = memoryObject{data: data, contentType: contentType(o), etag: etag}
+	m.objects[key] = memoryObject{data: data, contentType: contentType(o), etag: etag, modified: m.Now()}
 	return Written{Size: int64(len(data)), SHA256: hex.EncodeToString(sum[:]), ETag: etag}, nil
 }
 
@@ -148,6 +153,7 @@ func (m *Memory) Copy(_ context.Context, from, to string, o PutOptions) (Object,
 		data:        bytes.Clone(source.data),
 		contentType: source.contentType,
 		etag:        source.etag,
+		modified:    m.Now(),
 	}
 	if o.ContentType != "" {
 		copied.contentType = o.ContentType
@@ -202,7 +208,7 @@ func (m *Memory) List(_ context.Context, prefix, startAfter string, max int32) (
 	if max <= 0 {
 		return Listing{}, fmt.Errorf("blob: list %q: max is %d, and a page holds at least one key", prefix, max)
 	}
-	var page Listing
+	page := Listing{Modified: map[string]time.Time{}}
 	for _, k := range m.Keys() {
 		if !strings.HasPrefix(k, prefix) || k <= startAfter {
 			continue
@@ -212,6 +218,9 @@ func (m *Memory) List(_ context.Context, prefix, startAfter string, max int32) (
 			break
 		}
 		page.Keys = append(page.Keys, k)
+		m.mu.Lock()
+		page.Modified[k] = m.objects[k].modified
+		m.mu.Unlock()
 	}
 	return page, nil
 }
@@ -278,7 +287,7 @@ func (m *Memory) CompleteMultipart(_ context.Context, key, uploadID string, part
 	}
 	composite := md5.Sum(digests) //nolint:gosec // the store's own label, reproduced
 	etag := fmt.Sprintf("%s-%d", hex.EncodeToString(composite[:]), len(parts))
-	m.objects[key] = memoryObject{data: assembled, contentType: u.contentType, etag: etag}
+	m.objects[key] = memoryObject{data: assembled, contentType: u.contentType, etag: etag, modified: m.Now()}
 	delete(m.uploads, uploadID)
 	return Object{Size: int64(len(assembled)), ETag: etag, ContentType: u.contentType}, nil
 }

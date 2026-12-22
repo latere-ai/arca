@@ -21,6 +21,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // fakeS3 is an S3 endpoint in process, serving what the SDK sends: the
@@ -56,6 +57,7 @@ type fakeObject struct {
 	data        []byte
 	contentType string
 	etag        string
+	modified    time.Time
 }
 
 // fakeFault is a refusal the endpoint answers for one operation, either for
@@ -272,7 +274,7 @@ func (f *fakeS3) putObject(w http.ResponseWriter, r *http.Request, key string) {
 	}
 	sum := md5.Sum(data) //nolint:gosec // the label the store reports
 	etag := hex.EncodeToString(sum[:])
-	f.objects[key] = fakeObject{data: data, contentType: r.Header.Get("Content-Type"), etag: etag}
+	f.objects[key] = fakeObject{data: data, contentType: r.Header.Get("Content-Type"), etag: etag, modified: time.Now()}
 	w.Header().Set("ETag", `"`+etag+`"`)
 	w.WriteHeader(http.StatusOK)
 }
@@ -304,7 +306,7 @@ func (f *fakeS3) copyObject(w http.ResponseWriter, r *http.Request, key string) 
 		f.refuseLocked(w, r, http.StatusPreconditionFailed, "PreconditionFailed")
 		return
 	}
-	copied := fakeObject{data: bytes.Clone(source.data), contentType: source.contentType, etag: source.etag}
+	copied := fakeObject{data: bytes.Clone(source.data), contentType: source.contentType, etag: source.etag, modified: time.Now()}
 	if strings.EqualFold(r.Header.Get(metadataDirective), "REPLACE") {
 		copied.contentType = r.Header.Get("Content-Type")
 	}
@@ -550,9 +552,12 @@ func (f *fakeS3) listObjects(w http.ResponseWriter, q map[string][]string) {
 	keys = keys[:min(len(keys), maximum)]
 	var body strings.Builder
 	fmt.Fprintf(&body, `<ListBucketResult><IsTruncated>%t</IsTruncated>`, truncated)
+	f.mu.Lock()
 	for _, k := range keys {
-		fmt.Fprintf(&body, `<Contents><Key>%s</Key><Size>0</Size></Contents>`, k)
+		fmt.Fprintf(&body, `<Contents><Key>%s</Key><LastModified>%s</LastModified><Size>0</Size></Contents>`,
+			k, f.objects[k].modified.UTC().Format(time.RFC3339))
 	}
+	f.mu.Unlock()
 	body.WriteString(`</ListBucketResult>`)
 	f.write(w, http.StatusOK, body.String())
 }
@@ -618,7 +623,7 @@ func (f *fakeS3) completeMultipart(w http.ResponseWriter, r *http.Request, key, 
 	}
 	composite := md5.Sum(digests) //nolint:gosec // the label the store reports
 	etag := fmt.Sprintf("%s-%d", hex.EncodeToString(composite[:]), len(request.Parts))
-	f.objects[key] = fakeObject{data: assembled, contentType: DefaultContentType, etag: etag}
+	f.objects[key] = fakeObject{data: assembled, contentType: DefaultContentType, etag: etag, modified: time.Now()}
 	delete(f.parts, id)
 	delete(f.keys, id)
 	f.writeLocked(w, http.StatusOK, fmt.Sprintf(

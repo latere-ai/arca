@@ -47,6 +47,13 @@ refused before it is pushed.
   delete already did. A file in the trash keeps them until then, and a share
   on a folder that still holds files stays.
 
+- **`arcad reap -once` removes orphaned content.** It only ever reported it,
+  because the age of an orphan was counted from the first run of the same
+  process that saw it. The age is now the time the bucket recorded for the
+  write, so any run removes what is older than 24 hours. After you restore an
+  older database, copy out newer content before the reconciler runs, as
+  [Rolling back](docs/operations.md#rolling-back) says.
+
 ## v0.14.1 - 2026-12-11
 
 ### Changed

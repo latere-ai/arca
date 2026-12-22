@@ -320,7 +320,7 @@ failure at the end.
 
 | Pass | What it does |
 |---|---|
-| 1 | removes keys under the prefix that no row, version, or open session references, after a 24 hour grace |
+| 1 | removes keys under the prefix that no row, version, or open session references, once they are 24 hours old |
 | 2 | reports rows whose key the bucket does not hold (`missing_bytes`); deletes nothing |
 | 4 | aborts upload sessions past their expiry |
 | 5 | purges trash past `ARCA_TRASH_RETENTION` with the versions of each purged path and the grants and links on it, rows then keys, with the ledger delta in the same transaction |

@@ -424,7 +424,7 @@ what each failure leaves behind.
 
 | # | Pass | Finds | Does |
 |---|---|---|---|
-| 1 | orphan bytes | a key under `ARCA_BUCKET_PREFIX` that no `files`, `file_versions`, or `upload_sessions` row references | deletes it, once it has been a candidate for longer than the grace window |
+| 1 | orphan bytes | a key under `ARCA_BUCKET_PREFIX` that no `files`, `file_versions`, or `upload_sessions` row references | deletes it, once the grace window has passed since the store wrote it |
 | 2 | orphan rows | a row whose key the bucket does not hold | reports it; never deletes |
 | 3 | retired | retired 2026-10-12 by [028-one-tree](.archive/028-one-tree.md) with the lease it expired; the number is not reused | |
 | 4 | expired uploads | an upload session idle past its TTL | aborts the multipart, then deletes the row ([007-uploads](.archive/007-uploads.md)) |
@@ -439,11 +439,13 @@ Pass 1 is invariant 1's cleanup: a put writes the bucket first, so a
 crash between the two stores leaves bytes nothing points at. The
 referenced set is the union of three tables and not just `files`, because
 an incomplete multipart's parts are invisible to object listing and the
-session row is their only pointer ([003-object-store](.archive/003-object-store.md)). A key seen for
-the first time inside the grace window is left alone, which is what stops
-the pass from deleting bytes whose row is one statement away from
-existing. First-seen times live in the process, so a restart re-arms the
-window rather than shortening it.
+session row is their only pointer ([003-object-store](.archive/003-object-store.md)). A key written
+inside the grace window is left alone, which is what stops the pass from
+deleting bytes whose row is one statement away from existing. The time is
+the store's own record of the write, which the listing answers, so a run
+needs no memory of the one before it: a restart changes nothing, and
+`arcad reap -once` deletes what a process that stays up would. A key the
+store names no time for is reported and kept.
 
 Pass 2 is invariant 2's alarm, and it is deliberately not a deletion. A
 row without bytes is a lie the database is telling, and the right answer
@@ -499,7 +501,7 @@ loses and is recomputed on the next run instead of erasing the charge.
 | `.archive/008-quotas-gc-events.md` | the ledger, the log, and the reconciliation passes arrive; the stored limit does not |
 | `drive/internal/handler/quota.go` | the admission delta and the charge, now applied to a stored counter inside the write's own transaction rather than recomputed per request behind a thirty second cache |
 | `drive/internal/handler/events.go` | the append and the cursor tail |
-| `drive/internal/gc` | every pass, and the first-seen grace window |
+| `drive/internal/gc` | every pass, and the grace window, which counted from the first run that saw a key until 2026-12-22 and counts from the key's write since |
 | migrations `000005_quotas_events`, `000008_events_move` | folded into `0005_usage_events.up.sql` of [004-metadata-store](.archive/004-metadata-store.md), with the action `CHECK` dropped in favor of the table in `internal/events` |
 
 Owner addressing changes from `(owner_type, owner_id)` to the subject

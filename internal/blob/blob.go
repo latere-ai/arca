@@ -142,6 +142,9 @@ type Object struct {
 type Listing struct {
 	// Keys are the keys of this page, in the store's lexical order.
 	Keys []string
+	// Modified is when the store last wrote each key of the page, by its own
+	// clock. A key the store named no time for is not in it.
+	Modified map[string]time.Time
 	// Truncated says more keys remain after this page.
 	Truncated bool
 }

@@ -21,14 +21,16 @@ import (
 // before the database, so a crash between the two leaves bytes nothing
 // points at.
 //
-// A key seen for the first time inside the grace window is left alone, which
-// is what stops the pass from deleting bytes whose row is one statement away
-// from existing. The referenced set is the union internal/store holds,
+// A key written inside the grace window is left alone, which is what stops the
+// pass from deleting bytes whose row is one statement away from existing. The
+// age is the store's record of the write, so a run needs no memory of the one
+// before it and a process that runs the passes once reaps what one that stays
+// up does. The referenced set is the union internal/store holds,
 // which is three tables from spec 007 and not just files: an incomplete
 // multipart's parts are invisible to a listing, so the session row is their
 // only pointer.
 func (r *Reconciler) orphanBytes(ctx context.Context, q store.Querier, f *Findings, _ spaces) error {
-	now, seen, startAfter := r.opts.Now(), map[string]bool{}, ""
+	now, startAfter := r.opts.Now(), ""
 	for {
 		listing, err := r.opts.Bucket.List(ctx, r.opts.Prefix, startAfter, page)
 		if err != nil {
@@ -39,8 +41,7 @@ func (r *Reconciler) orphanBytes(ctx context.Context, q store.Querier, f *Findin
 		}
 		startAfter = listing.Keys[len(listing.Keys)-1]
 		for _, key := range listing.Keys {
-			seen[key] = true
-			if err := r.orphan(ctx, q, key, now, f); err != nil {
+			if err := r.orphan(ctx, q, key, listing.Modified[key], now, f); err != nil {
 				return err
 			}
 		}
@@ -51,9 +52,6 @@ func (r *Reconciler) orphanBytes(ctx context.Context, q store.Querier, f *Findin
 			break
 		}
 	}
-	// A candidate that vanished from the bucket on its own stops being one,
-	// so the window is armed afresh if the key ever comes back.
-	maps.DeleteFunc(r.candidates, func(key string, _ time.Time) bool { return !seen[key] })
 	return nil
 }
 
@@ -66,8 +64,9 @@ func (r *Reconciler) mine(key string) (object.ID, bool) {
 	return id, err == nil
 }
 
-// orphan decides one key.
-func (r *Reconciler) orphan(ctx context.Context, q store.Querier, key string, now time.Time, f *Findings) error {
+// orphan decides one key the store wrote at modified. A key it named no time
+// for has no known age and is only reported.
+func (r *Reconciler) orphan(ctx context.Context, q store.Querier, key string, modified, now time.Time, f *Findings) error {
 	id, ok := r.mine(key)
 	if !ok {
 		return nil
@@ -77,14 +76,9 @@ func (r *Reconciler) orphan(ctx context.Context, q store.Querier, key string, no
 		return err
 	}
 	if referenced {
-		delete(r.candidates, key)
 		return nil
 	}
-	first, known := r.candidates[key]
-	if !known {
-		r.candidates[key] = now
-	}
-	if !known || now.Sub(first) < OrphanGrace {
+	if modified.IsZero() || now.Sub(modified) < OrphanGrace {
 		f.Add(KindOrphanCandidate, Found, 1)
 		return nil
 	}
@@ -94,14 +88,12 @@ func (r *Reconciler) orphan(ctx context.Context, q store.Querier, key string, no
 		return nil
 	}
 	if err := r.opts.Bucket.Delete(ctx, key); err != nil {
-		// The bytes stay, the candidate stays, and the next run tries
-		// again. A growing found beside a flat repaired is spec 018's
+		// The bytes stay and the next run tries again. A growing found beside a flat repaired is spec 018's
 		// alert.
 		f.Add(KindOrphanObject, Deferred, 1)
 		r.opts.Log.WarnContext(ctx, "the orphan was not deleted", "object", string(id), "err", err)
 		return nil
 	}
-	delete(r.candidates, key)
 	f.Add(KindOrphanObject, Repaired, 1)
 	return nil
 }
