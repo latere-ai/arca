@@ -152,8 +152,8 @@ func TestE2ETheAdministrativeOverviewReadsAcrossSpaces(t *testing.T) {
 		i.subject(), first.size+second.size); err != nil {
 		t.Fatalf("seed the ledger: %v", err)
 	}
-	// One link, so the last counter is read off spec 008's table rather than
-	// off a build that binds no counter.
+	// One link, so the last counter, which is read off spec 008's table, is
+	// not zero.
 	i.expect(t, http.StatusCreated, http.MethodPost, "/v1/shares/links",
 		map[string]any{"owner": "me", "path_prefix": "files/reports"}, nil)
 
