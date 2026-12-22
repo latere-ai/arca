@@ -162,6 +162,16 @@ func (w *world) Query(_ context.Context, sql string, args ...any) (pgx.Rows, err
 			out.add(f.owner, f.path, f.id, f.size)
 		}
 		return out, nil
+	case strings.Contains(sql, "DELETE FROM file_versions WHERE owner"):
+		out := &rows{}
+		w.versions = slices.DeleteFunc(w.versions, func(v fileRow) bool {
+			gone := v.owner == args[0].(string) && v.path == args[1].(string)
+			if gone {
+				out.add("", v.owner, v.path, 1, v.id, "", v.size, "", object.ChecksumSHA256, "", aMoment)
+			}
+			return gone
+		})
+		return out, nil
 	case strings.Contains(sql, "DELETE FROM stars"):
 		gone := w.staleStars()
 		w.stars = slices.DeleteFunc(w.stars, func(s starRow) bool { return slices.Contains(gone, s) })

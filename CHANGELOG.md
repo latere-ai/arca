@@ -36,6 +36,11 @@ refused before it is pushed.
   content was not listed as a version. The second now reads 200, and the
   first content is version 1.
 
+- **A file that leaves the trash at the end of its retention takes its
+  versions with it.** They had stayed in storage and on the space's usage with
+  no route left to read or delete them, unlike those of a file deleted
+  permanently.
+
 ## v0.14.1 - 2026-12-11
 
 ### Changed

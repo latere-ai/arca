@@ -323,7 +323,7 @@ failure at the end.
 | 1 | removes keys under the prefix that no row, version, or open session references, after a 24 hour grace |
 | 2 | reports rows whose key the bucket does not hold (`missing_bytes`); deletes nothing |
 | 4 | aborts upload sessions past their expiry |
-| 5 | purges trash past `ARCA_TRASH_RETENTION`, rows then keys, with the ledger delta in the same transaction |
+| 5 | purges trash past `ARCA_TRASH_RETENTION` and the versions of each purged path, rows then keys, with the ledger delta in the same transaction |
 | 7 | removes grants that expired longer ago than the same window |
 | 8 | prunes stars whose file no longer exists at all |
 | 9 | prunes events older than 30 days |

@@ -261,9 +261,10 @@ type Options struct {
 
 // Reconciler runs the passes.
 type Reconciler struct {
-	opts   Options
-	log    events.Log
-	ledger events.Ledger
+	opts     Options
+	log      events.Log
+	ledger   events.Ledger
+	versions store.Versions
 	// candidates carries the first-seen time of a key with no row across
 	// runs, so the grace window works without asking the store for an
 	// object's age. It lives in the process, so a restart re-arms the window
@@ -287,7 +288,10 @@ func New(o Options) (*Reconciler, error) {
 	if o.Log == nil {
 		o.Log = slog.Default()
 	}
-	return &Reconciler{opts: o, log: events.NewLog(), ledger: events.NewLedger(), candidates: map[string]time.Time{}}, nil
+	return &Reconciler{
+		opts: o, log: events.NewLog(), ledger: events.NewLedger(), versions: store.NewVersions(),
+		candidates: map[string]time.Time{},
+	}, nil
 }
 
 // Loop runs the sequence every interval until ctx is done. An interval of

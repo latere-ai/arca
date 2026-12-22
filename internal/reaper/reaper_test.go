@@ -358,17 +358,46 @@ func TestPassFiveTakesTheRowsTheKeysAndTheBytesOfTheLedger(t *testing.T) {
 	}
 }
 
-func TestPassFiveKeepsBytesAVersionStillNames(t *testing.T) {
+// TestPassFiveTakesTheHistoryWithThePath: a purge of a path takes every
+// version of it, the bytes each named and the charge for them, and leaves the
+// history of every other path.
+func TestPassFiveTakesTheHistoryWithThePath(t *testing.T) {
+	i := an(t, nil)
+	live, first, second, other := object.NewID(), object.NewID(), object.NewID(), object.NewID()
+	for _, id := range []object.ID{live, first, second, other} {
+		i.put(t, id)
+	}
+	deleted := aMoment.Add(-800 * time.Hour)
+	i.world.files = append(i.world.files, fileRow{owner: aSpace, path: "files/old.pdf", id: live, size: 9, deleted: &deleted})
+	kept := fileRow{owner: aSpace, path: "files/kept.pdf", id: other, size: 3}
+	i.world.versions = append(i.world.versions,
+		fileRow{owner: aSpace, path: "files/old.pdf", id: first, size: 4},
+		fileRow{owner: aSpace, path: "files/old.pdf", id: second, size: 5}, kept)
+	i.world.usage[aSpace] = 9 + 4 + 5 + 3
+
+	f := i.run(t)
+	if len(i.world.versions) != 1 || i.world.versions[0] != kept {
+		t.Errorf("the purge left the versions %+v", i.world.versions)
+	}
+	if got, want := i.memory.Keys(), []string{other.Key(aPrefix)}; !slices.Equal(got, want) {
+		t.Errorf("the bucket holds %v, want %v", got, want)
+	}
+	if i.world.usage[aSpace] != 3 || f.Total(KindUsageCorrected) != 0 {
+		t.Errorf("the space is charged %d bytes and the run corrected %d ledgers", i.world.usage[aSpace], f.Total(KindUsageCorrected))
+	}
+}
+
+func TestPassFiveKeepsBytesAnotherPathStillNames(t *testing.T) {
 	i := an(t, nil)
 	id := object.NewID()
 	key := i.put(t, id)
 	deleted := aMoment.Add(-800 * time.Hour)
 	i.world.files = append(i.world.files, fileRow{owner: aSpace, path: "files/old.pdf", id: id, size: 9, deleted: &deleted})
-	i.world.versions = append(i.world.versions, fileRow{owner: aSpace, path: "files/old.pdf", id: id, size: 9})
+	i.world.versions = append(i.world.versions, fileRow{owner: aSpace, path: "files/other.pdf", id: id, size: 9})
 
 	i.run(t)
 	if _, held := i.memory.Bytes(key); !held {
-		t.Fatal("the bytes a surviving version names were deleted with the row")
+		t.Fatal("the bytes another path's version names were deleted with the row")
 	}
 }
 

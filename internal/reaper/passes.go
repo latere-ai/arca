@@ -181,7 +181,9 @@ func (r *Reconciler) missingBytes(ctx context.Context, q store.Querier, table st
 }
 
 // purgeTrash is pass 5: a trashed object past ARCA_TRASH_RETENTION leaves
-// for good.
+// for good, and every version of its path with it, as a permanent delete
+// takes them: with the row gone no route reaches a version, while the space
+// would stay charged for it.
 //
 // The rows go before the keys, which is invariant 1's order for a delete, so
 // a failure between them leaves bytes pass 1 finds rather than a row whose
@@ -203,7 +205,10 @@ func (r *Reconciler) purgeTrash(ctx context.Context, q store.Querier, f *Finding
 		id          object.ID
 		size        int64
 	}
-	var gone []purged
+	var (
+		gone []purged
+		ids  []object.ID
+	)
 	err := r.opts.DB.Tx(ctx, func(tx store.Querier) error {
 		rows, err := tx.Query(ctx, `DELETE FROM `+past+` RETURNING owner, path, object_id, size_bytes`, cutoff)
 		if err != nil {
@@ -224,6 +229,15 @@ func (r *Reconciler) purgeTrash(ctx context.Context, q store.Querier, f *Finding
 		freed := map[string]int64{}
 		for _, x := range gone {
 			freed[x.owner] += x.size
+			ids = append(ids, x.id)
+			history, err := r.versions.DeletePath(ctx, tx, x.owner, x.path)
+			if err != nil {
+				return err
+			}
+			for _, v := range history {
+				freed[x.owner] += v.SizeBytes
+				ids = append(ids, v.ObjectID)
+			}
 		}
 		for _, owner := range slices.Sorted(maps.Keys(freed)) {
 			if _, err := r.ledger.Release(ctx, tx, owner, freed[owner]); err != nil {
@@ -238,19 +252,21 @@ func (r *Reconciler) purgeTrash(ctx context.Context, q store.Querier, f *Finding
 
 	f.Add(KindTrashPurged, Found, len(gone))
 	f.Add(KindTrashPurged, Repaired, len(gone))
-	keys := make([]string, 0, len(gone))
 	for _, x := range gone {
 		changed.touch(x.owner, KindTrashPurged, 1)
 		// A purge event is the last thing said about an object, appended
 		// after the rows are gone: the operation already happened.
 		r.log.Note(ctx, q, events.Event{Owner: x.owner, Path: x.path, Action: events.ActionPurge,
 			Detail: map[string]any{"size": x.size}})
-		referenced, err := store.ObjectReferenced(ctx, q, x.id)
+	}
+	keys := make([]string, 0, len(ids))
+	for _, id := range ids {
+		referenced, err := store.ObjectReferenced(ctx, q, id)
 		if err != nil {
 			return err
 		}
 		if !referenced {
-			keys = append(keys, x.id.Key(r.opts.Prefix))
+			keys = append(keys, id.Key(r.opts.Prefix))
 		}
 	}
 	return r.deleteKeys(ctx, keys, f)
