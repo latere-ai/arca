@@ -521,6 +521,34 @@ func TestAClientThatLeavesDuringTheStampLeavesNothingHalfDone(t *testing.T) {
 	}
 }
 
+// TestALinkTakenBackLeavesNoACLWhoeverPutItOn: a create whose stamp the
+// request did not see answered is taken back, and the ACL is on the object
+// already, because the bucket did what was asked or the reconciler settled
+// the object by the row the create had marked. The ACL comes off with the
+// link.
+func TestALinkTakenBackLeavesNoACLWhoeverPutItOn(t *testing.T) {
+	h := newHarness(t)
+	object := anObject(h, "files/reports/q3.pdf")
+	key := object.ObjectID.Key("arca/")
+
+	ctx, leave := context.WithCancel(t.Context())
+	h.bucket.before = func() {
+		if err := h.bucket.SetPublic(t.Context(), key, true); err != nil {
+			t.Error(err)
+		}
+		leave()
+	}
+	h.doOn(ctx, t, http.MethodPost, "/v1/shares/links", "alice", map[string]any{
+		"owner": "me", "path_prefix": object.Path, "kind": store.GranteePublic,
+	})
+	if got := liveLinks(t, h); got[store.GranteePublic] != 0 || h.table.public(object.Path) {
+		t.Errorf("the create left %d public links and the mark %v", got[store.GranteePublic], h.table.public(object.Path))
+	}
+	if public, _ := h.bucket.stamped(key); public {
+		t.Error("the object carries the ACL of a link that was taken back")
+	}
+}
+
 // TestRevokingOneOfTwoPublicLinksKeepsTheMark: an object stays public for
 // as long as a live public link names it. The revoke of one of two leaves
 // the row marked and the ACL on, so the other link reads as before, and the

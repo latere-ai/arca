@@ -239,9 +239,11 @@ What the implementation decided, where this spec was silent:
   path's object carries the ACL, and every other object carries none. The
   mark of a trashed object stays as it is until its path is restored or
   gone, and is settled then. The pass holds the row a link holds, so a link
-  made or taken back meanwhile waits for it.
-  `TestStoreALinkWaitsForTheObjectBeingSettled` and
-  `TestStoreTheRunWaitsForALinkBeingMadeOrTakenBack` hold it.
+  made or taken back meanwhile waits for it, and a create that is taken back
+  reads the row again too, because the pass may have put the ACL on for the
+  mark the create had written. `TestStoreALinkWaitsForTheObjectBeingSettled`,
+  `TestStoreTheRunWaitsForALinkBeingMadeOrTakenBack` and
+  `TestALinkTakenBackLeavesNoACLWhoeverPutItOn` hold it.
 - **Amended 2026-11-05:** a store that holds no object ACLs answers
   `ErrNotSupported`, which [[003-object-store]] has a caller carry on from,
   and the create carries on: the grant is written and the row marked, and
