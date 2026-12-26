@@ -178,7 +178,7 @@ google.golang.org/protobuf v1.36.12 h1:pJOKDDOyeXErUroCihFAd5LQuwXBSpVnKGrj5o/fw
 google.golang.org/protobuf v1.36.12/go.mod h1:HTf+CrKn2C3g5S8VImy6tdcUvCska2kB7j23XfzDpco=
 gopkg.in/check.v1 v0.0.0-20161208181325-20d25e280405/go.mod h1:Co6ibVJAznAaIkqp8huTwlJQCZ016jof/cbN4VW5Yz0=
 gopkg.in/yaml.v3 v3.0.0-20200313102051-9f266ea9e77c/go.mod h1:K4uyk7z7BCEPqu6E+C64Yfv1cQ7kz7rIZviUmN+EgEM=
-latere.ai/x/ci-gate v0.72.1 h1:g8YqcJwcIbd42kg87SpHjwz7UHhBa9NbvRfMw8oGaHI=
-latere.ai/x/ci-gate v0.72.1/go.mod h1:WPzKUtjLULX9rZRm9uMGw/vAPR+Oobg6Z18OJidZt1A=
+latere.ai/x/ci-gate v0.73.0 h1:KywD8d0+9tY6bTC/cZB6XMtcS/qiHvBVtHkFCIJVY/M=
+latere.ai/x/ci-gate v0.73.0/go.mod h1:WPzKUtjLULX9rZRm9uMGw/vAPR+Oobg6Z18OJidZt1A=
 latere.ai/x/pkg v0.118.0 h1:v19zTkpFKND9ZDDIp+kqQaY+bPgoEO4sPd4cPPD7tRU=
 latere.ai/x/pkg v0.118.0/go.mod h1:uXapPTZq7dRnUAQLSmxUQDQKB4rqt4HU+ITQ+B64R4c=
